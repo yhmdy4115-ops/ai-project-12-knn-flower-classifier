@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault('SDL_WINDOWS_DPI_AWARENESS', 'permonitor')
 from functools import lru_cache
 from pathlib import Path
 import json
@@ -9,18 +11,20 @@ from experiments import CONFIGS, evaluate
 from scratch import KNN
 
 W, H = 1440, 900
+LADDER = (0.76, 0.8, 0.86, 0.92, 1.0, 1.08, 1.2, 1.35, 1.55)
 ASSETS = Path(__file__).with_name('assets')
-BG, NAV, PANEL, INSET = '#0A101B', '#0D1421', '#111B2B', '#0D1725'
-LINE, GRID, WHITE, MUT = '#2A374C', '#243248', '#F1F6FF', '#ABBCD4'
-MINT, LILAC, GOLD, DARK = '#54E8C6', '#B9A5FF', '#FFD18A', '#143530'
+BG, NAV, PANEL, INSET = '#070C15', '#0C1424', '#131F32', '#0E1A2B'
+LINE, GRID, WHITE, MUT = '#33455F', '#22314A', '#F8FBFF', '#C7D6E9'
+MINT, LILAC, GOLD, DARK = '#57F5CF', '#C4B2FF', '#FFD79A', '#0F3E37'
 COLORS = (GOLD, MINT, LILAC)
 
 
 class Round:
-    TOTAL = 24
+    TOTAL = 10
 
-    def __init__(self, train, pad_ranges=True):
+    def __init__(self, train, labels=None, pad_ranges=True):
         self.train = train
+        self.labels = None if labels is None else np.asarray(labels)
         pad = np.maximum(np.ptp(train, axis=0) * .025, .0001) if pad_ranges else 0
         self.low = train.min(axis=0) - pad
         self.high = train.max(axis=0) + pad
@@ -28,6 +32,7 @@ class Round:
         self.remaining = np.arange(len(train))
         self.step = 0
         self.pending = None
+        self.done = False
 
     def question(self):
         if self.pending is None:
@@ -70,7 +75,19 @@ class Round:
             self.high[feature] = threshold
         self.step += 1
         self.pending = None
+        self.done = self.finished()
         return removed
+
+    def finished(self):
+        if self.step >= self.TOTAL or len(self.remaining) <= 1:
+            return True
+        return self.labels is not None and len(np.unique(self.labels[self.remaining])) <= 1
+
+    def planned(self):
+        if self.done:
+            return max(1, self.step)
+        left = int(math.ceil(math.log2(max(2, len(self.remaining))))) if self.question()[2] else 3
+        return max(self.step + 1, min(self.TOTAL, self.step + 1 + left))
 
     def estimate(self):
         return (self.low + self.high) / 2
@@ -81,13 +98,15 @@ class App:
         pg.display.init()
         pg.font.init()
         info = pg.display.Info()
-        factor = min(1, (info.current_w-32) / W, (info.current_h-72) / H)
-        size = (W, H) if factor <= .4 else (int(W*factor), int(H*factor))
-        self.window = pg.display.set_mode(size, pg.RESIZABLE)
+        self.desktop = (info.current_w, info.current_h)
+        self.fullscreen = True
+        self.window = pg.display.set_mode(self.desktop, pg.FULLSCREEN)
         pg.display.set_caption('Iris / KNN Studio')
-        self.canvas = pg.Surface((W,H)).convert()
         self.clock = pg.time.Clock()
         self.hotspots = []
+        self.mouse = None
+        self.ar_missing = set()
+        self.ar_blank = pg.Surface((1,1), pg.SRCALPHA)
         ar_folder = ASSETS / 'ar'
         atlas = pg.image.load(ar_folder / 'atlas.png').convert_alpha()
         rects = json.loads((ar_folder / 'atlas.json').read_text(encoding='utf-8'))
@@ -112,7 +131,9 @@ class App:
         self.inputs = []
         self.focus = 0
         self.error = False
+        self.history = []
         self.running = True
+        self.layout()
         self.fit()
 
     @property
@@ -128,7 +149,46 @@ class App:
     def values(self, x):
         return self.normalizer.transform(x) if self.normalizer else np.asarray(x)
 
-    def go(self, target):
+    def layout(self):
+        self.ww, self.wh = self.window.get_size()
+        self.sx = self.ww / W
+        self.sy = self.wh / H
+        self.s = min(self.sx, self.sy)
+        steps = [step for step in LADDER if step <= self.s + 1e-9]
+        self.f = steps[-1] if steps else LADDER[0]
+        self.canvas = pg.Surface((self.ww, self.wh)).convert()
+        strip = pg.Surface((1, self.wh))
+        top, bottom = pg.Color('#070C15'), pg.Color('#111E31')
+        for row in range(self.wh):
+            strip.set_at((0, row), top.lerp(bottom, row / max(1, self.wh - 1)))
+        self.backdrop = pg.transform.scale(strip, (self.ww, self.wh)).convert()
+        self.ar.cache_clear()
+        self.en.cache_clear()
+
+    def X(self, x):
+        return int(round(x * self.sx))
+
+    def Y(self, y):
+        return int(round(y * self.sy))
+
+    def p(self, x, y):
+        return self.X(x), self.Y(y)
+
+    def box(self, rect):
+        x, y, w, h = rect
+        x0, y0 = self.X(x), self.Y(y)
+        return pg.Rect(x0, y0, max(1, self.X(x + w) - x0), max(1, self.Y(y + h) - y0))
+
+    def px(self, size):
+        return max(11, int(round(size * self.f)))
+
+    def hit(self, box, action):
+        self.hotspots.append((self.box(box), action))
+
+    def go(self, target, push=True):
+        if push and target != self.screen:
+            self.history.append(self.screen)
+            del self.history[:-20]
         self.screen = target
         self.age = 0
         if target == 'lab':
@@ -158,7 +218,7 @@ class App:
         self.round_mode = mode or ('ask' if self.mode=='ask' else 'game')
         self.manual_feature, self.manual_step = 0, 10
         self.fit()
-        self.game = Round(self.ds.train, pad_ranges=self.round_mode!='ask')
+        self.game = Round(self.ds.train, self.ds.y_train, pad_ranges=self.round_mode!='ask')
         self.answer_result = None
         self.particles.clear()
         self.current = self.model.explain(self.values(self.game.estimate()))
@@ -185,14 +245,14 @@ class App:
 
     def vote(self, yes):
         manual = self.round_mode == 'ask'
-        if self.screen != 'game' or (not manual and self.game.step >= Round.TOTAL):
+        if self.screen != 'game' or (not manual and self.game.done):
             return
         for row in self.game.answer(yes, self.manual_question() if manual else None):
             x,y = self.candidate_pos(row)
             angle = row * 2.399963
             self.particles.append((x,y,math.cos(angle)*(65+row%30),math.sin(angle)*92,COLORS[self.ds.y_train[row]],0))
         self.current = self.model.explain(self.values(self.game.estimate()))
-        if not manual and self.game.step >= Round.TOTAL:
+        if not manual and self.game.done:
             self.finish(self.game.estimate(), 'estimate')
 
     def finish(self, query, origin):
@@ -219,51 +279,69 @@ class App:
     def font(self, size, bold):
         return pg.font.Font(str(ASSETS/f'NotoSans-{"Bold" if bold else "Regular"}.ttf'), size)
 
-    @lru_cache(maxsize=512)
+    @lru_cache(maxsize=4096)
     def ar(self, key, size, color, bold):
-        raw = self.ar_raw[key+('-B' if bold else '-R')]
-        factor = size/100
-        image = pg.transform.smoothscale(raw, (max(1, int(raw.get_width()*factor)),max(1, int(raw.get_height()*factor))))
+        weight = 'B' if bold else 'R'
+        raw = self.ar_raw.get(f'{key}-{weight}-{self.px(size)}')
+        if raw is None:
+            self.ar_missing.add((key, size, bool(bold)))
+            raw = self.ar_blank
+        image = raw.copy()
         image.fill(pg.Color(color),special_flags=pg.BLEND_RGBA_MULT)
         return image
 
-    @lru_cache(maxsize=768)
+    @lru_cache(maxsize=2048)
     def en(self, s, size, color, bold):
         return self.font(size, bold).render(s, True, color)
 
     def text(self, x, y, s, size=18, color=WHITE, align='left', bold=False, arabic=False):
-        surf = self.ar(s, size, color, bold) if arabic else self.en(str(s), size, color, bold)
+        surf = self.ar(s, size, color, bold) if arabic else self.en(str(s), self.px(size), color, bold)
         attr = {'left':'midleft', 'right':'midright', 'center':'center'}[align]
-        self.canvas.blit(surf, surf.get_rect(**{attr:(int(x),int(y))}))
+        self.canvas.blit(surf, surf.get_rect(**{attr:self.p(x, y)}))
+
+    def width(self, s, size, bold=False, arabic=False):
+        surf = self.ar(s, size, WHITE, bold) if arabic else self.en(str(s), self.px(size), WHITE, bold)
+        return surf.get_width() / self.sx
 
     def a(self,x,y,key,size=20,color=WHITE,align='right',bold=False):
         self.text(x,y,key,size,color,align,bold,True)
 
     def rect(self, box, color, radius=0, border=None):
-        pg.draw.rect(self.canvas,color,box,border_radius=radius)
+        target = self.box(box)
+        corner = int(round(radius * self.s))
+        pg.draw.rect(self.canvas,color,target,border_radius=corner)
         if border:
-            pg.draw.rect(self.canvas,border,box,1,border_radius=radius)
+            pg.draw.rect(self.canvas,border,target,max(1,int(round(self.s))),border_radius=corner)
 
     def line(self, a,b, color=LINE, width=1):
-        pg.draw.line(self.canvas,color,a,b,width)
+        pg.draw.line(self.canvas,color,self.p(*a),self.p(*b),max(1,int(round(width*self.s))))
 
     def dot(self,x,y,r,c,width=0):
-        pg.draw.circle(self.canvas,c,(int(x),int(y)),int(r),width)
+        pg.draw.circle(self.canvas,c,self.p(x,y),max(1,int(round(r*self.s))),width if not width else max(1,int(round(width*self.s))))
+
+    def arc(self, box, start, stop, color=GRID, width=6):
+        x,y,w,h = box
+        size = max(2, int(round(w * self.s)))
+        target = pg.Rect(0,0,size,size)
+        target.center = self.p(x + w/2, y + h/2)
+        pg.draw.arc(self.canvas,color,target,start,stop,max(1,int(round(width*self.s))))
 
     def panel(self,x,y,w,h):
         self.rect((x,y,w,h),PANEL,22,LINE)
+        self.rect((x+1,y+1,w-2,2),'#1D2C43',1)
 
     def bt(self, box, label, action, active=False, arabic=True, size=19, solid=False):
         x,y,w,h=box
-        self.rect(box,MINT if solid else DARK if active else INSET,12,None if active or solid else LINE)
-        self.text(x+w/2,y+h/2,label,size,'#082624' if solid else MINT if active else WHITE,'center',True,arabic)
-        self.hotspots.append((pg.Rect(box),action))
+        hover = self.mouse is not None and self.box(box).collidepoint(self.mouse)
+        self.rect(box,MINT if solid else DARK if active else INSET,12,None if active or solid else MINT if hover else LINE)
+        self.text(x+w/2,y+h/2,label,size,'#082624' if solid else MINT if active or hover else WHITE,'center',True,arabic)
+        self.hit(box,action)
 
     def bar(self,x,y,w,share,color=MINT):
-        self.rect((x,y,w,7),GRID,3)
+        self.rect((x,y,w,9),GRID,4)
         length=round(w*share)
         if length>0:
-            self.rect((x+w-length,y,length,7),color,3)
+            self.rect((x+w-length,y,length,9),color,4)
 
     def header(self):
         self.rect((0,0,W,80),NAV)
@@ -273,25 +351,45 @@ class App:
             self.line((1360,40),(1360+dx,40+dy),MINT,1)
             self.dot(1360+dx,40+dy,4,MINT)
         self.text(1320,39,'IRIS / KNN',22,WHITE,'right',True)
-        self.a(1150,40,'brand',15,MUT)
         for i, key in enumerate(('menu','data','game','reveal','lab')):
-            x=782-i*105
+            x=1011-i*92
             if key=='game':
-                action=self.start_selected if self.game is None else (lambda:self.go('game')) if (self.round_mode=='ask' or self.game.step<Round.TOTAL) else self.begin
+                action=self.start_selected if self.game is None else (lambda:self.go('game')) if (self.round_mode=='ask' or not self.game.done) else self.begin
             elif key=='reveal' and self.answer_result is None:
-                self.a(x,40,'reveal',17,MUT,'center'); continue
+                self.a(x,40,'reveal',16,MUT,'center'); continue
             else:
                 action=lambda key=key:self.go(key)
-            self.bt((x-46,21,93,38),key,action,key==self.screen,size=17)
+            self.bt((x-43,21,86,38),key,action,key==self.screen,size=16)
         self.rect((56,21,202,38),INSET,10,LINE)
         self.text(74,40,f'{self.name}   /   K = {self.k}',16,MINT,'left',True)
-        self.line((56,837),(1384,837))
-        self.text(56,863, 'INTRODUCTION TO AI  /  PROJECT 12', 14,MUT,'left',True)
-        self.a(1384,863,'brand',16,MUT)
+        if self.screen!='menu':
+            self.bt((300,21,84,38),'back',self.back,False,size=15)
+        self.bt((396,21,84,38),'exit',self.quit,False,size=15)
+
+    def footer(self):
+        self.line((56,826),(1384,826))
+        self.text(56,884,'INTRODUCTION TO AI  /  PROJECT 12',13,MUT,'left',True)
+        self.a(1384,884,'brand',14,MUT)
+
+    def quit(self):
+        self.running=False
+
+    def back(self):
+        target=self.history.pop() if self.history else 'menu'
+        self.go(target,push=False)
+
+    def toggle_fullscreen(self):
+        self.fullscreen=not self.fullscreen
+        if self.fullscreen:
+            self.window=pg.display.set_mode(self.desktop,pg.FULLSCREEN)
+        else:
+            self.window=pg.display.set_mode((min(self.desktop[0],1440),min(self.desktop[1],900)),pg.RESIZABLE)
+        self.layout()
 
     def page_title(self,title,desc):
         self.a(1384,129,title,41,WHITE,bold=True)
         self.a(1384,176,desc,20,MUT)
+        self.rect((1274,201,110,4),MINT,2)
 
     def select_mode(self, mode): self.mode = mode
 
@@ -326,10 +424,10 @@ class App:
         self.bt((847,451,176,44),'on' if self.normalized else 'off',self.toggle_normalized,self.normalized)
         for i, mode in enumerate(('game','entry','ask')):
             self.bt((999-i*174,526,162,44),mode,lambda m=mode:self.select_mode(m),self.mode==mode,size=17)
-        self.text(1347,620,'K',24,MUT,'right',True)
-        self.bt((650,597,57,46),'-',lambda:self.change_k(-1),False,False,24)
-        self.text(737,620,self.k,22,WHITE,'center',True)
-        self.bt((766,597,57,46),'+',lambda:self.change_k(1),False,False,24)
+        self.a(1347,620,'k_label',19,MUT)
+        self.bt((852,597,56,46),'-',lambda:self.change_k(-1),False,False,24)
+        self.text(935,620,self.k,22,WHITE,'center',True)
+        self.bt((962,597,56,46),'+',lambda:self.change_k(1),False,False,24)
         self.line((628,662),(1352,662))
         self.bt((1005,702,342,72),'entry' if self.mode=='entry' else 'start',self.start_selected,True,True,24,True)
         self.bt((831,702,147,72),'data',lambda:self.go('data'),False,True,20)
@@ -337,7 +435,7 @@ class App:
         cx,cy=319,393
         for radius in (96,123):self.dot(cx,cy,radius,GRID,1)
         for i in range(28):
-            ang=i*2.399963
+            ang=i*2.399963+self.age*.25
             rr=11+((i*29)%83)
             self.dot(cx+math.cos(ang)*rr,cy+math.sin(ang)*rr,4+i%3,COLORS[i%3])
         self.dot(cx,cy,14,WHITE,2)
@@ -364,14 +462,13 @@ class App:
             self.text(685,316,f'{f+1}/{len(self.ds.features)}',14,MUT,'center')
             self.rect((603,407,260,7),GRID,3)
             for level in range(1,20):
-                x=603+level*13
-                self.hotspots.append((pg.Rect(x-6,390,13,40),lambda level=level:self.choose_threshold(level)))
+                self.dot(603+level*13,410,2,LINE)
             self.dot(603+self.manual_step*13,410,9,MINT)
             self.a(863,445,'threshold',16,MUT)
         self.a(1354,351,'q_'+self.feature_key(f),34 if manual else 42,WHITE,bold=True)
         amount = format(threshold,'.8g') + (' cm' if self.name=='Iris' else '')
         self.text(1354,411,amount,57,WHITE,'right',True)
-        self.a(1340-self.en(amount,57,WHITE,True).get_width(),411,'qmark',53,WHITE)
+        self.a(1340-self.width(amount,57,True),411,'qmark',53,WHITE)
         self.a(1354,467,'range',17,MUT)
         self.text(1190,467,f'{g.low[f]:.4g}  to  {g.high[f]:.4g}',17,MUT,'right')
         self.bt((1110,505,244,73),'yes',lambda:self.vote(True),True,True,32,True)
@@ -393,10 +490,13 @@ class App:
             self.text(1265,782,g.step+1,18,WHITE,'right',True)
             self.bt((601,756,238,42),'predict_now',lambda:self.finish(g.estimate(),'estimate'),True,size=17)
         else:
-            self.text(1263,782,f'{g.step+1} / {Round.TOTAL}',18,WHITE,'right',True)
-            pg.draw.arc(self.canvas,GRID,(639,340,139,139),0,2*math.pi,6)
-            pg.draw.arc(self.canvas,MINT,(639,340,139,139),math.pi/2-2*math.pi*max(.015,self.progress),math.pi/2,6)
+            self.text(1263,782,f'{g.step+1} / {g.planned()}',18,WHITE,'right',True)
+            self.arc((639,340,139,139),0,2*math.pi,GRID,7)
+            sweep=math.pi/2-2*math.pi*max(.015,self.progress)
+            self.arc((639,340,139,139),sweep,math.pi/2,MINT,7)
+            self.dot(708.5+69.5*math.cos(sweep),409.5-69.5*math.sin(sweep),5,MINT)
             self.text(708,410,f'{g.step+1:02}',38,MINT,'center',True)
+            self.a(708,495,'q_step',15,MUT)
         prediction, votes, ids, distances=self.current
         self.a(516,260,'share',24,WHITE,bold=True)
         self.text(82,301,f'{self.shown_votes.max():.0%}',43,MINT,'left',True)
@@ -427,7 +527,7 @@ class App:
             self.text(x+601,y+37,feature.replace('_',' '),13,MUT,'right')
             self.rect((x,y,261,47),DARK if i==self.focus else INSET,9,MINT if i==self.focus else LINE)
             self.text(x+12,y+22,value or '…',19,WHITE if value else MUT)
-            self.hotspots.append((pg.Rect(x,y,261,47),lambda i=i:self.set_focus(i)))
+            self.hit((x,y,261,47),lambda i=i:self.set_focus(i))
         if self.error:self.a(730,764,'invalid',19,GOLD)
         self.bt((1094,740,255,47),'classify',self.submit,True,True,21,True)
         self.bt((831,740,240,47),'example',self.example,False,True,21)
@@ -441,6 +541,9 @@ class App:
         self.text(655,249,f'{self.name}  /  {len(self.ds.features)} features',15,MUT)
         self.a(574,251,'data_classes',22,bold=True)
         rows,labels,lo,hi,count=self.ds.overview()
+        if len(self.ds.features)==13:
+            self.a(671,270,'col_range',13,MUT,'left')
+            self.a(811,270,'col_unit',13,MUT,'center')
         for i,name in enumerate(self.ds.classes):
             yy=294+i*37
             self.dot(565,yy,5,COLORS[i]);self.text(548,yy,name,17,WHITE,'right',True)
@@ -484,7 +587,7 @@ class App:
         self.text(x,y-20,self.ds.features[ay],15,MUT)
         self.text(x+w/2,y+h+42,self.ds.features[ax],15,MUT,'center')
         for feature, cls in zip(features,labels):
-            self.dot(*mapped(feature),3,pg.Color(COLORS[cls]).lerp(pg.Color(PANEL),.52))
+            self.dot(*mapped(feature),4,pg.Color(COLORS[cls]).lerp(pg.Color(PANEL),.40))
         if prediction is not None:
             _,_,ids,_=self.answer_result
             qx,qy=mapped(prediction[[ax,ay]])
@@ -494,7 +597,7 @@ class App:
                 self.line((qx,qy),(qx+(px-qx)*fade,qy+(py-qy)*fade),MINT if i==0 else '#557987',2 if i==0 else 1)
                 if fade>.95:self.dot(px,py,6,color)
                 if i==0:self.dot(px,py,10,color,2)
-            pg.draw.polygon(self.canvas,WHITE,[(qx,qy-10),(qx+10,qy),(qx,qy+10),(qx-10,qy)])
+            pg.draw.polygon(self.canvas,WHITE,[self.p(qx,qy-10),self.p(qx+10,qy),self.p(qx,qy+10),self.p(qx-10,qy)])
 
     def reveal(self):
         self.page_title('reveal_title','reveal_desc')
@@ -508,6 +611,8 @@ class App:
         self.a(1354,255,'pred',22,MINT,bold=True)
         anim=1-(1-min(1,self.age/.72))**3
         self.text(1354,334+(1-anim)*24,self.ds.classes[prediction],50,WHITE,'right',True)
+        mark=self.width(self.ds.classes[prediction],50,True)*anim
+        self.rect((1354-mark,368,mark,5),COLORS[prediction],2)
         self.text(1354,421,f'{(votes[prediction]/self.k)*anim:.0%}',64,MINT,'right',True)
         self.a(1354,468,'confidence',20,MUT)
         self.text(1181,468,f'{votes[prediction]} / {self.k}',18,MUT,'right',True)
@@ -551,12 +656,13 @@ class App:
                 self.text(x+51,y+20,int(value),20,MINT if i==j else WHITE,'center',True)
         self.text(535,503,f'Test accuracy: {selected[2]:.1%}',20,MINT,'right',True)
         self.text(81,503,f'K = {self.k}',18,WHITE,'left',True)
-        for i,label in enumerate(('Scratch E.','Scratch M.','sklearn E.')):
-            self.bt((81+i*151,524,143,35),label,lambda i=i:self.choose_lab(i),i==self.lab_method,False,14)
-        self.bt((81,570,247,30),'scaled' if self.lab_scaled else 'raw',self.toggle_lab_scaled,self.lab_scaled,size=15)
-        self.bt((345,570,54,30),'-',lambda:self.change_k(-1),False,False,19)
-        self.text(437,585,self.k,17,WHITE,'center',True)
-        self.bt((481,570,54,30),'+',lambda:self.change_k(1),False,False,19)
+        for i,label in enumerate(('Scratch Euclid','Scratch Manhattan','sklearn Euclid')):
+            self.bt((81+i*151,524,143,35),label,lambda i=i:self.choose_lab(i),i==self.lab_method,False,12)
+        self.bt((81,570,183,30),'scaled' if self.lab_scaled else 'raw',self.toggle_lab_scaled,self.lab_scaled,size=15)
+        self.bt((300,570,50,30),'-',lambda:self.change_k(-1),False,False,19)
+        self.text(385,585,self.k,17,WHITE,'center',True)
+        self.bt((420,570,50,30),'+',lambda:self.change_k(1),False,False,19)
+        self.a(558,585,'k_label',14,MUT)
         self.a(1351,658,'table',22,bold=True)
         self.a(713,684,'raw',16,MUT,'center',True);self.a(333,684,'scaled',16,MUT,'center',True)
         self.a(92,659,'tested',14,MUT,'left')
@@ -574,7 +680,7 @@ class App:
             _,y=point(0,val);self.line((x0,y),(x1,y),GRID);self.text(x0-11,y,f'{val:.0%}',13,MUT,'right')
         for r,c in ((1,LILAC),(2,MINT)):
             pts=[point(i,v[r]) for i,v in enumerate(curve)]
-            pg.draw.lines(self.canvas,c,False,pts,3)
+            pg.draw.lines(self.canvas,c,False,[self.p(x,y) for x,y in pts],max(1,int(round(3*self.s))))
             for x,y in pts:self.dot(x,y,4,c)
         for i,v in enumerate(curve):
             x,y=point(i,v[2]);self.text(x,531,v[0],13,WHITE if v[0]==self.k else MUT,'center',v[0]==self.k)
@@ -591,37 +697,38 @@ class App:
         if self.screen=='game':
             rate = min(1,dt*10)
             self.shown_votes += (self.current[1]/self.k-self.shown_votes)*rate
-            self.progress += (min(1,(self.game.step+1)/Round.TOTAL)-self.progress)*rate
+            self.progress += (min(1,(self.game.step+1)/max(1,self.game.planned()))-self.progress)*rate
 
     def paint(self):
         self.hotspots.clear()
-        self.canvas.fill(BG)
+        self.canvas.blit(self.backdrop, (0, 0))
         self.header()
         {'menu':self.menu,'data':self.dataset_view,'game':self.game_view,'entry':self.entry,'reveal':self.reveal,'lab':self.lab}[self.screen]()
-        if self.window.get_size()==(W,H):
-            self.window.blit(self.canvas,(0,0))
-        else:
-            ww,wh=self.window.get_size()
-            scale=min(ww/W,wh/H); dw,dh=int(W*scale),int(H*scale)
-            self.window.fill(BG)
-            self.window.blit(pg.transform.smoothscale(self.canvas,(dw,dh)),((ww-dw)//2,(wh-dh)//2))
+        self.footer()
+        self.window.blit(self.canvas,(0,0))
         pg.display.flip()
 
     def event(self,event):
         if event.type==pg.QUIT:self.running=False
+        if event.type==pg.MOUSEMOTION:self.mouse=event.pos
+        if event.type==pg.VIDEORESIZE and not self.fullscreen:
+            self.window=pg.display.set_mode((max(900,event.w),max(560,event.h)),pg.RESIZABLE)
+            self.layout()
         click = event.type==pg.MOUSEBUTTONDOWN and event.button==1
         drag = event.type==pg.MOUSEMOTION and event.buttons[0]
         if click or drag:
-            ww,wh=self.window.get_size(); scale=min(ww/W,wh/H); dw,dh=int(W*scale),int(H*scale)
-            x=(event.pos[0]-(ww-dw)//2)/scale; y=(event.pos[1]-(wh-dh)//2)/scale
-            if self.screen=='game' and self.round_mode=='ask' and 600<=x<=865 and 391<=y<=429:
+            x=event.pos[0]/self.sx; y=event.pos[1]/self.sy
+            if self.screen=='game' and self.round_mode=='ask' and 596<=x<=866 and 386<=y<=434:
                 self.choose_threshold(max(1,min(19,round((x-603)/13))));return
             if drag:return
             for rect,action in reversed(self.hotspots):
-                if rect.collidepoint(x,y):
+                if rect.collidepoint(event.pos):
                     action(); return
         if event.type!=pg.KEYDOWN:return
-        if event.key==pg.K_ESCAPE:self.go('menu');return
+        if event.key==pg.K_F11:self.toggle_fullscreen();return
+        if event.key==pg.K_ESCAPE:
+            if self.screen!='menu':self.back()
+            return
         if self.screen=='game':
             if event.key in (pg.K_y,pg.K_RIGHT):self.vote(True)
             if event.key in (pg.K_n,pg.K_LEFT):self.vote(False)
