@@ -5,7 +5,8 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import argparse
 import numpy as np
-from data import load, Normalizer
+from sklearn.preprocessing import StandardScaler
+from data import load
 from scratch import KNN
 from experiments import export
 
@@ -23,9 +24,9 @@ def console(ds, k, metric, scaled):
             except ValueError:
                 print('Enter a finite number.')
     if scaled:
-        normalizer = Normalizer.fit(ds.train)
-        train = normalizer.transform(ds.train)
-        point = normalizer.transform(values)
+        scaler = StandardScaler().fit(ds.train)
+        train = scaler.transform(ds.train)
+        point = scaler.transform(values)
     else:
         train = ds.train
         point = np.asarray(values)
