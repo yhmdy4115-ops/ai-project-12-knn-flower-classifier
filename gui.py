@@ -1,6 +1,5 @@
 import os
 os.environ.setdefault('SDL_WINDOWS_DPI_AWARENESS', 'permonitor')
-from functools import lru_cache
 from pathlib import Path
 import json
 import math
@@ -25,11 +24,17 @@ class Round:
     def __init__(self, train, labels=None, pad_ranges=True):
         self.train = train
         self.labels = None if labels is None else np.asarray(labels)
-        pad = np.maximum(np.ptp(train, axis=0) * .025, .0001) if pad_ranges else 0
+        if pad_ranges:
+            pad = (train.max(axis=0) - train.min(axis=0)) * .025
+            for index in range(len(pad)):
+                if pad[index] < .0001:
+                    pad[index] = .0001
+        else:
+            pad = 0
         self.low = train.min(axis=0) - pad
         self.high = train.max(axis=0) + pad
         self.span = self.high - self.low
-        self.remaining = np.arange(len(train))
+        self.remaining = list(range(len(train)))
         self.step = 0
         self.pending = None
         self.done = False
@@ -44,31 +49,49 @@ class Round:
         best = None
         if len(candidates) > 1:
             for feature in range(candidates.shape[1]):
-                values, counts = np.unique(candidates[:, feature], return_counts=True)
+                counts = {}
+                for value in candidates[:, feature]:
+                    counts[value] = counts.get(value, 0) + 1
+                values = sorted(counts)
                 if len(values) < 2:
                     continue
-                totals = np.cumsum(counts)[:-1]
-                cut = int(np.argmin(np.abs(2 * totals - len(candidates))))
-                left, right = values[cut:cut+2]
-                key = (abs(2 * int(totals[cut]) - len(candidates)), feature)
+                totals = []
+                running = 0
+                for value in values[:-1]:
+                    running += counts[value]
+                    totals.append(running)
+                cut = 0
+                for index in range(len(totals)):
+                    if abs(2 * totals[index] - len(candidates)) < abs(2 * totals[cut] - len(candidates)):
+                        cut = index
+                left, right = values[cut], values[cut + 1]
+                key = (abs(2 * totals[cut] - len(candidates)), feature)
                 if best is None or key < best[0]:
                     best = key, feature, float((left + right) / 2)
         if best is not None:
             _, feature, threshold = best
             return feature, round(threshold, 6), True
-        feature = int(np.argmax((self.high - self.low) / self.span))
+        spread = (self.high - self.low) / self.span
+        feature = 0
+        for index in range(len(spread)):
+            if spread[index] > spread[feature]:
+                feature = index
         threshold = float((self.low[feature] + self.high[feature]) / 2)
         rounded = round(threshold, 6)
         return feature, rounded if self.low[feature] < rounded < self.high[feature] else threshold, False
 
     def answer(self, yes, question=None):
         feature, threshold, splitting = self.question() if question is None else question
-        removed = np.array([], dtype=int)
+        removed = []
         if splitting:
-            above = self.train[self.remaining, feature] > threshold
-            keep = above == yes
-            removed = self.remaining[~keep]
-            self.remaining = self.remaining[keep]
+            kept = []
+            for index in self.remaining:
+                above = self.train[index, feature] > threshold
+                if above == yes:
+                    kept.append(index)
+                else:
+                    removed.append(index)
+            self.remaining = kept
         if yes:
             self.low[feature] = threshold
         else:
@@ -81,7 +104,13 @@ class Round:
     def finished(self):
         if self.step >= self.TOTAL or len(self.remaining) <= 1:
             return True
-        return self.labels is not None and len(np.unique(self.labels[self.remaining])) <= 1
+        if self.labels is None or len(self.remaining) == 0:
+            return False
+        first = self.labels[self.remaining[0]]
+        for index in self.remaining:
+            if self.labels[index] != first:
+                return False
+        return True
 
     def planned(self):
         if self.done:
@@ -107,6 +136,9 @@ class App:
         self.mouse = None
         self.ar_missing = set()
         self.ar_blank = pg.Surface((1,1), pg.SRCALPHA)
+        self.ar_cache = {}
+        self.en_cache = {}
+        self.fonts = {}
         ar_folder = ASSETS / 'ar'
         atlas = pg.image.load(ar_folder / 'atlas.png').convert_alpha()
         rects = json.loads((ar_folder / 'atlas.json').read_text(encoding='utf-8'))
@@ -162,8 +194,8 @@ class App:
         for row in range(self.wh):
             strip.set_at((0, row), top.lerp(bottom, row / max(1, self.wh - 1)))
         self.backdrop = pg.transform.scale(strip, (self.ww, self.wh)).convert()
-        self.ar.cache_clear()
-        self.en.cache_clear()
+        self.ar_cache.clear()
+        self.en_cache.clear()
 
     def X(self, x):
         return int(round(x * self.sx))
@@ -275,12 +307,17 @@ class App:
         self.inputs = [f'{value:g}' for value in self.ds.test[0]]
         self.error = False
 
-    @lru_cache(maxsize=24)
     def font(self, size, bold):
-        return pg.font.Font(str(ASSETS/f'NotoSans-{"Bold" if bold else "Regular"}.ttf'), size)
+        key = (size, bold)
+        if key not in self.fonts:
+            name = 'NotoSans-Bold.ttf' if bold else 'NotoSans-Regular.ttf'
+            self.fonts[key] = pg.font.Font(str(ASSETS / name), size)
+        return self.fonts[key]
 
-    @lru_cache(maxsize=4096)
     def ar(self, key, size, color, bold):
+        cache_key = (key, self.px(size), color, bold)
+        if cache_key in self.ar_cache:
+            return self.ar_cache[cache_key]
         weight = 'B' if bold else 'R'
         raw = self.ar_raw.get(f'{key}-{weight}-{self.px(size)}')
         if raw is None:
@@ -288,11 +325,14 @@ class App:
             raw = self.ar_blank
         image = raw.copy()
         image.fill(pg.Color(color),special_flags=pg.BLEND_RGBA_MULT)
+        self.ar_cache[cache_key] = image
         return image
 
-    @lru_cache(maxsize=2048)
     def en(self, s, size, color, bold):
-        return self.font(size, bold).render(s, True, color)
+        cache_key = (s, size, color, bold)
+        if cache_key not in self.en_cache:
+            self.en_cache[cache_key] = self.font(size, bold).render(s, True, color)
+        return self.en_cache[cache_key]
 
     def text(self, x, y, s, size=18, color=WHITE, align='left', bold=False, arabic=False):
         surf = self.ar(s, size, color, bold) if arabic else self.en(str(s), self.px(size), color, bold)
