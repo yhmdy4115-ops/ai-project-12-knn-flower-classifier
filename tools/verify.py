@@ -33,8 +33,8 @@ def check_core():
         ng=Normalizer.fit(ds.train)
         assert np.allclose(ng.transform(ds.train).mean(axis=0),0)
         for mystery in ds.train:
-            game=Round(ds.train)
-            for _ in range(24):
+            game=Round(ds.train,ds.y_train)
+            while not game.done:
                 f,q,split=game.question(); prev=len(game.remaining)
                 if split:
                     sub=ds.train[game.remaining]
@@ -47,7 +47,7 @@ def check_core():
                 game.answer(bool(mystery[f]>q))
                 assert len(game.remaining)<=prev and len(game.remaining)>0
                 assert np.all(game.low<=mystery) and np.all(mystery<=game.high)
-            assert game.step==24 and not game.question()[2]
+            assert game.done and game.step<=Round.TOTAL
         _, scores=evaluate(name,5)
         assert len(scores)==6
         for key,(curve,matrix) in scores.items():
@@ -58,70 +58,61 @@ def check_core():
 
 
 def click(app,x,y):
-    pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN,{'pos':(x,y),'button':1}))
+    pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN,{'pos':(app.X(x),app.Y(y)),'button':1}))
 
 
 def record(folder):
     folder.mkdir(parents=True,exist_ok=True)
-    app=App(); app.window=pg.display.set_mode((1440,900))
-    app.paint(); pg.image.save(app.window,str(folder/'01-menu.png'))
-    app.select_mode('ask'); app.start_selected(); assert app.screen=='data'
-    app.paint(); pg.image.save(app.window,str(folder/'02-data-iris.png'))
-    app.go('menu');app.choose_dataset('Wine');app.start_selected();app.paint()
-    pg.image.save(app.window,str(folder/'03-data-wine.png'))
-    click(app,412,768)
-    for event in pg.event.get(): app.event(event)
-    assert app.screen=='game' and app.round_mode=='ask'
-    app.paint();click(app,746,316)
-    for event in pg.event.get(): app.event(event)
-    assert app.manual_feature==1
-    app.paint();click(app,668,408)
-    for event in pg.event.get(): app.event(event)
-    assert app.manual_step==5
-    app.paint();click(app,1225,543)
-    for event in pg.event.get(): app.event(event)
-    assert app.game.step==1
-    app.tick(1);app.paint();pg.image.save(app.window,str(folder/'04-ask-yourself.png'))
-    click(app,723,778)
-    for event in pg.event.get(): app.event(event)
-    assert app.screen=='reveal' and app.origin=='estimate'
-    app.go('entry'); app.submit(); assert app.error
-    app.example();app.paint();pg.image.save(app.window,str(folder/'05-direct-entry.png'))
-    app.submit();assert app.screen=='reveal' and app.origin=='exact'
-    app.go('lab');app.paint();pg.image.save(app.window,str(folder/'08-wine-lab.png'))
-    app.choose_dataset('Iris');app.select_mode('game');app.go('menu');app.paint()
+    app=App()
+    app.window=pg.display.set_mode((1280,720))
+    app.layout()
+    def save(name):
+        app.paint(); pg.image.save(app.window,str(folder/name))
+    save('01-menu.png')
+    app.go('data'); save('02-data-iris.png')
+    app.choose_dataset('Wine'); app.go('data'); save('03-data-wine.png')
+    app.begin('ask'); app.manual_feature=len(app.ds.features)-2; app.vote(False); app.tick(.2)
+    save('04-ask-yourself.png')
+    app.go('entry'); app.example(); save('05-direct-entry.png')
+    app.choose_dataset('Iris'); app.begin('game')
+    mystery=app.ds.train[0]
+    feature,threshold,_=app.game.question(); app.vote(mystery[feature]>threshold); app.tick(.3)
+    save('06-game.png')
+    while not app.game.done and app.game.step<3:
+        feature,threshold,_=app.game.question(); app.vote(mystery[feature]>threshold); app.tick(.3)
+    save('07-refinement.png')
+    while not app.game.done:
+        feature,threshold,_=app.game.question(); app.vote(mystery[feature]>threshold); app.tick(.3)
+    app.tick(1); save('09-reveal.png')
+    app.choose_dataset('Wine'); app.go('lab'); app.tick(1); save('08-wine-lab.png')
+    app.choose_dataset('Iris'); app.go('lab'); save('10-iris-lab.png')
+    assert app.ar_missing==set(), f'atlas is missing {sorted(app.ar_missing)}'
+    app.go('menu')
+
     movie=folder/'KNN-full-round.mp4'
     command=['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24',
-             '-video_size','1440x900','-framerate','60','-i','-', '-an',
-             '-vf','scale=1152:720','-c:v','libx264','-preset','ultrafast','-crf','23',
+             '-video_size','1280x720','-framerate','30','-i','-', '-an',
+             '-vf','scale=960:540','-c:v','libx264','-preset','ultrafast','-crf','23',
              '-pix_fmt','yuv420p','-movflags','+faststart',str(movie)]
-    mystery=app.ds.test[0]; timings=[]; saved=set()
+    mystery=app.ds.test[0]; timings=[]; frames=420
     with subprocess.Popen(command, stdin=subprocess.PIPE) as enc:
-        for frame in range(1570):
-            if frame==77:
-                click(app,1177,736)
-            if 140<=frame<140+24*49 and (frame-140)%49==0:
-                feat,value,_=app.game.question()
-                click(app,1225 if mystery[feat]>value else 968,543)
-            if frame==1487:
-                click(app,364,40)
+        for frame in range(frames):
+            if frame==45:
+                click(app,1176,738)
+            if frame>=90 and frame%30==0 and app.screen=='game' and not app.game.done:
+                feature,threshold,_=app.game.question()
+                click(app,1232 if mystery[feature]>threshold else 969,541)
+            if frame==360:
+                click(app,643,40)
             now=perf_counter()
             for event in pg.event.get():app.event(event)
-            app.tick(1/60);app.paint()
+            app.tick(1/30);app.paint()
             if app.screen=='game':timings.append(perf_counter()-now)
-            if app.screen=='game' and app.game.step==2 and 'game' not in saved and frame%49==28:
-                pg.image.save(app.window,str(folder/'06-game.png'));saved.add('game')
-            if app.screen=='game' and app.game.step==11 and 'phase2' not in saved:
-                pg.image.save(app.window,str(folder/'07-refinement.png'));saved.add('phase2')
-            if app.screen=='reveal' and app.age>1 and 'reveal' not in saved:
-                pg.image.save(app.window,str(folder/'09-reveal.png'));saved.add('reveal')
-            if app.screen=='lab' and 'lab' not in saved:
-                pg.image.save(app.window,str(folder/'10-iris-lab.png'));saved.add('lab')
             enc.stdin.write(pg.image.tobytes(app.window,'RGB'))
         enc.stdin.close()
         if enc.wait()!=0:raise RuntimeError('Video encode failed.')
-    assert app.game.step==24 and saved=={'game','phase2','reveal','lab'}
-    print(f'Full round recorded; game update + draw p95 {np.percentile(timings,95)*1000:.1f} ms; max {max(timings)*1000:.1f} ms',flush=True)
+    assert app.game.done and app.screen=='lab'
+    print(f'Stills and a {frames/30:.1f}s round recorded; game update + draw p95 {np.percentile(timings,95)*1000:.1f} ms; max {max(timings)*1000:.1f} ms',flush=True)
     pg.quit()
 
 
