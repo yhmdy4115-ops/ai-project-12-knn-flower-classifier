@@ -5,7 +5,8 @@ import json
 import math
 import numpy as np
 import pygame as pg
-from data import load, Normalizer
+from sklearn.preprocessing import StandardScaler
+from data import load
 from experiments import CONFIGS, evaluate
 from scratch import KNN
 
@@ -173,7 +174,7 @@ class App:
         return self.datasets[self.name]
 
     def fit(self):
-        self.normalizer = Normalizer.fit(self.ds.train) if self.normalized else None
+        self.normalizer = StandardScaler().fit(self.ds.train) if self.normalized else None
         self.model = KNN(self.k, self.metric).fit(self.values(self.ds.train), self.ds.y_train)
         if self.game is not None:
             self.current = self.model.explain(self.values(self.game.estimate()))
@@ -254,7 +255,7 @@ class App:
         self.answer_result = None
         self.particles.clear()
         self.current = self.model.explain(self.values(self.game.estimate()))
-        self.shown_votes = self.current[1] / self.k
+        self.shown_votes = np.array(self.current[1], dtype=float) / self.k
         self.progress = 0
         self.go('game')
 
@@ -736,7 +737,7 @@ class App:
         self.particles=[(*p[:5],p[5]+dt) for p in self.particles if p[5]+dt<.59]
         if self.screen=='game':
             rate = min(1,dt*10)
-            self.shown_votes += (self.current[1]/self.k-self.shown_votes)*rate
+            self.shown_votes += (np.array(self.current[1], dtype=float)/self.k-self.shown_votes)*rate
             self.progress += (min(1,(self.game.step+1)/max(1,self.game.planned()))-self.progress)*rate
 
     def paint(self):
