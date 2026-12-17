@@ -1,0 +1,4 @@
+﻿Actual / predicted,setosa,versicolor,virginica
+setosa,15,0,0
+versicolor,0,15,0
+virginica,0,4,11
