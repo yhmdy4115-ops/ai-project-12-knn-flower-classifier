@@ -49,8 +49,8 @@ py -3.12 main.py --report --dataset Wine --k 5
 
 | الشخص | الملف | يشرح إيه في الـDemo؟ |
 |---|---|---|
-| 1 | `data.py` | تحميل الداتا، Stratified Train / Test Split ثابت 70/30، حساب النطاقات، وملاءمة Standardization على Train بس: نطرح المتوسط ونقسم على الانحراف المعياري. |
-| 2 | `scratch.py` | Euclidean وManhattan بـNumPy فقط، ترتيب الجيران، Majority Vote وكسر التعادل. عند تساوي المسافة بنحافظ على ترتيب صفوف Train؛ وعند تساوي الأصوات بتكسب أصغر class ID. |
+| 1 | `data.py` | تحميل الداتا، Stratified Train / Test Split ثابت 70/30، حساب النطاقات، و`StandardScaler` من scikit-learn متظبّط على Train بس. |
+| 2 | `scratch.py` | Euclidean وManhattan بدوال بايثون عادية من غير NumPy، زي الـnotebook: قايمة من (مسافة، نوع)، `.sort()`، أول K، و`Counter` للأصوات. عند تساوي المسافة بنحافظ على ترتيب صفوف Train؛ وعند تساوي الأصوات بتكسب أصغر class ID. |
 | 3 | `baseline.py` | ضبط sklearn KNN على نفس البيانات وK والمسافة والتصويت المتساوي. عند تعادل المسافة على حدود K ممكن اختيار sklearn للصفوف يختلف عن قاعدة ترتيب Scratch. |
 | 4 | `experiments.py` | Accuracy وConfusion Matrix، مقارنة النتائج، تأثير Normalization، ومعنى شكل Train/Test curves. |
 | 5 | `main.py` | تشغيل التطبيق، Console، قراءة القياسات والتحقق منها، اختيار الخوارزمية وتشغيل التقارير. |
