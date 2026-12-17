@@ -1,7 +1,7 @@
 import csv
 from pathlib import Path
-import numpy as np
-from data import load, Normalizer
+from sklearn.preprocessing import StandardScaler
+from data import load
 from scratch import KNN
 from baseline import fit_baseline
 
@@ -19,11 +19,15 @@ def accuracy(actual, predicted):
 
 
 def confusion(actual, predicted, classes):
-    """Count how often each real class was predicted as each class."""
+    """Count how often each real class was predicted as each class.
+
+    The notebook counts the two-class case as TP, FP, FN, TN; with three
+    classes the same counts are kept in a small table instead.
+    """
     matrix = [[0] * classes for _ in range(classes)]
     for true_label, guess in zip(actual, predicted):
         matrix[int(true_label)][int(guess)] += 1
-    return np.array(matrix)
+    return matrix
 
 
 def evaluate(name, selected_k):
@@ -35,11 +39,11 @@ def evaluate(name, selected_k):
     ks = sorted(set([1, 3, 5, 7, 9, 11, 13, 15, 25, 41, 61, 81, n, selected_k]))
     ks = [k for k in ks if 1 <= k <= n]
     results = {}
-    normalizer = Normalizer.fit(ds.train)
+    scaler = StandardScaler().fit(ds.train)
     for scaled in (False, True):
         if scaled:
-            train = normalizer.transform(ds.train)
-            test = normalizer.transform(ds.test)
+            train = scaler.transform(ds.train)
+            test = scaler.transform(ds.test)
         else:
             train = ds.train
             test = ds.test
