@@ -12,10 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pygame as pg
 from baseline import fit_baseline
-from data import load, Normalizer
+from sklearn.preprocessing import StandardScaler
+from data import load
 from experiments import CONFIGS, evaluate
 from gui import App, Round
-from scratch import KNN
+from scratch import KNN, nearest_neighbours, manhattan
 
 
 def check_core():
@@ -26,11 +27,11 @@ def check_core():
         assert result==pred and np.array_equal(distances,[1,2,3,5,10][:k])
     assert KNN(2).fit(np.array([[-1],[1]]),[2,0]).predict([[0]])[0]==0
     assert KNN(1).fit([[-1],[1]],[2,0]).predict([[0]])[0]==2
-    assert KNN(1,'manhattan').fit([[3,4]],[0]).neighbors([[0,0]])[1][0][0]==7
+    assert nearest_neighbours([[3,4]],[0],[0,0],1,manhattan)[0][0]==7
     for name, total, train in [('Iris',150,105),('Wine',178,124)]:
         ds=load(name); rows,labels,lo,hi,class_counts=ds.overview()
         assert len(rows)==total and len(ds.train)==train and sum(class_counts)==total
-        ng=Normalizer.fit(ds.train)
+        ng=StandardScaler().fit(ds.train)
         assert np.allclose(ng.transform(ds.train).mean(axis=0),0)
         for mystery in ds.train:
             game=Round(ds.train,ds.y_train)
@@ -52,8 +53,9 @@ def check_core():
         assert len(scores)==6
         for key,(curve,matrix) in scores.items():
             assert curve[0][0]==1 and curve[-1][0]==train
-            assert matrix.sum()==len(ds.test)
-            assert np.isclose(matrix.trace()/matrix.sum(),next(r[2] for r in curve if r[0]==5))
+            assert sum(sum(row) for row in matrix)==len(ds.test)
+            correct=sum(matrix[i][i] for i in range(len(matrix)))
+            assert np.isclose(correct/sum(sum(row) for row in matrix),next(r[2] for r in curve if r[0]==5))
         print(f'{name}: core, confusion matrices and all {train} training-row game paths pass',flush=True)
 
 
