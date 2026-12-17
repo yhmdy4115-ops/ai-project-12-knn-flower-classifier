@@ -22,9 +22,15 @@ def console(ds, k, metric, scaled):
                 break
             except ValueError:
                 print('Enter a finite number.')
-    transform = Normalizer.fit(ds.train).transform if scaled else np.asarray
-    model = KNN(k, metric).fit(transform(ds.train), ds.y_train)
-    prediction, votes, indices, distances = model.explain(transform(values))
+    if scaled:
+        normalizer = Normalizer.fit(ds.train)
+        train = normalizer.transform(ds.train)
+        point = normalizer.transform(values)
+    else:
+        train = ds.train
+        point = np.asarray(values)
+    model = KNN(k, metric).fit(train, ds.y_train)
+    prediction, votes, indices, distances = model.explain(point)
     print(f'Prediction: {ds.classes[prediction]} | vote share: {votes[prediction]}/{k}')
     for index, distance in zip(indices, distances):
         print(f'  Row {index+1:3} {ds.classes[ds.y_train[index]]:12} distance {distance:.4f}')
