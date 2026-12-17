@@ -59,6 +59,63 @@ def check_core():
         print(f'{name}: core, confusion matrices and all {train} training-row game paths pass',flush=True)
 
 
+def check_language():
+    """Every English string is plain Latin, and the English atlas covers every key."""
+    from english_text import EN
+    from build_text import COPY
+    arabic = [key for key, text in EN.items() if any('\u0600' <= ch <= '\u06ff' for ch in text)]
+    assert not arabic, f'English copy still holds Arabic characters: {arabic}'
+    missing = sorted(set(COPY) - set(EN))
+    assert not missing, f'English copy is missing keys: {missing}'
+    os.environ.setdefault('SDL_VIDEODRIVER','dummy')
+    app=App()
+    app.window=pg.display.set_mode((1280,720))
+    app.layout()
+    app.set_lang('en')
+    for name in ('Iris','Wine'):
+        app.choose_dataset(name)
+        for screen in ('menu','data','entry','lab'):
+            app.go(screen); app.paint()
+        app.example(); app.submit(); app.paint()
+        app.begin('game'); app.paint()
+        while not app.game.done:
+            feature,threshold,_=app.game.question(); app.vote(app.ds.train[0][feature]>threshold); app.tick(.3)
+        app.paint()
+        app.begin('ask'); app.vote(False); app.tick(.3); app.paint()
+    assert not app.ar_missing['en'], f'English atlas is missing {sorted(app.ar_missing["en"])}'
+    pg.quit()
+    print(f'English interface: {len(EN)} strings, no Arabic characters, atlas complete',flush=True)
+
+
+def check_fit():
+    """No string may be drawn wider than the slot it lives in, in any language or theme."""
+    app=App()
+    app.window=pg.display.set_mode((1280,720))
+    app.layout()
+    bad=[]
+    for theme in ('dark','light'):
+        if app.theme!=theme:
+            app.toggle_theme()
+        for lang in ('ar','en'):
+            app.set_lang(lang)
+            app.fits=[]
+            for name in ('Iris','Wine'):
+                app.choose_dataset(name)
+                for screen in ('menu','data','entry','lab'):
+                    app.go(screen); app.paint()
+                app.example(); app.submit(); app.paint()
+                app.begin('game'); app.paint()
+                while not app.game.done:
+                    feature,threshold,_=app.game.question()
+                    app.vote(app.ds.train[0][feature]>threshold); app.tick(.3)
+                app.paint()
+                app.begin('ask'); app.vote(False); app.tick(.3); app.paint()
+            bad += [row for row in app.fits if row[4]>row[5]]
+    assert not bad, f'text wider than its slot: {sorted(set((r[0],r[1],r[3]) for r in bad))[:6]}'
+    print(f'Text fit: every measured string sits inside its slot in both languages and both themes ({len(app.fits)} strings checked)',flush=True)
+    pg.quit()
+
+
 def click(app,x,y):
     pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN,{'pos':(app.X(x),app.Y(y)),'button':1}))
 
@@ -88,7 +145,8 @@ def record(folder):
     app.tick(1); save('09-reveal.png')
     app.choose_dataset('Wine'); app.go('lab'); app.tick(1); save('08-wine-lab.png')
     app.choose_dataset('Iris'); app.go('lab'); save('10-iris-lab.png')
-    assert app.ar_missing==set(), f'atlas is missing {sorted(app.ar_missing)}'
+    for code in ('ar', 'en'):
+        assert app.ar_missing[code]==set(), f'{code} atlas is missing {sorted(app.ar_missing[code])}'
     app.go('menu')
 
     movie=folder/'KNN-full-round.mp4'
@@ -105,7 +163,7 @@ def record(folder):
                 feature,threshold,_=app.game.question()
                 click(app,1232 if mystery[feature]>threshold else 969,541)
             if frame==360:
-                click(app,643,40)
+                click(app,1494,434)
             now=perf_counter()
             for event in pg.event.get():app.event(event)
             app.tick(1/30);app.paint()
@@ -120,4 +178,6 @@ def record(folder):
 
 if __name__=='__main__':
     check_core()
+    check_language()
+    check_fit()
     if len(sys.argv)>1: record(Path(sys.argv[1]))

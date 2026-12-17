@@ -92,6 +92,19 @@ def main():
     gui.App.en = Recorder(False)
     app = gui.App()
     walk(app)
+    app.set_lang('en')
+    walk(app)
+    app.set_lang('ar')
+    gui.set_theme('light')
+    app.theme = 'light'
+    app.layout()
+    walk(app)
+    app.set_lang('en')
+    walk(app)
+    app.set_lang('ar')
+    gui.set_theme('dark')
+    app.theme = 'dark'
+    app.layout()
     sizes = {}
     for key, size, _bold in sorted(used):
         sizes.setdefault(key, set()).add(size)
