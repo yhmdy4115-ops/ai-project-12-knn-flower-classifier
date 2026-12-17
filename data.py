@@ -1,25 +1,31 @@
-from dataclasses import dataclass
 import numpy as np
 from sklearn.datasets import load_iris, load_wine
 from sklearn.model_selection import train_test_split
 
 
-@dataclass
 class Dataset:
-    name: str
-    features: tuple
-    classes: tuple
-    axes: tuple
-    train: np.ndarray
-    test: np.ndarray
-    y_train: np.ndarray
-    y_test: np.ndarray
+    """One dataset, already split into training rows and test rows."""
 
+    def __init__(self, name, features, classes, axes, train, test, y_train, y_test):
+        self.name = name
+        self.features = features
+        self.classes = classes
+        self.axes = axes
+        self.train = train
+        self.test = test
+        self.y_train = y_train
+        self.y_test = y_test
 
     def overview(self):
-        rows = np.concatenate([self.train, self.test])
-        labels = np.concatenate([self.y_train, self.y_test])
-        return rows, labels, rows.min(axis=0), rows.max(axis=0), np.bincount(labels)
+        """All rows together, their labels, the range of each feature and the class counts."""
+        rows = np.vstack([self.train, self.test])
+        labels = list(self.y_train) + list(self.y_test)
+        lowest = rows.min(axis=0)
+        highest = rows.max(axis=0)
+        counts = [0] * len(self.classes)
+        for label in labels:
+            counts[int(label)] += 1
+        return rows, labels, lowest, highest, counts
 
 
 def load(name):
@@ -28,19 +34,28 @@ def load(name):
     x_train, x_test, y_train, y_test = train_test_split(
         bunch.data, bunch.target, test_size=0.30, random_state=42, stratify=bunch.target
     )
-    classes = tuple(bunch.target_names) if name == 'Iris' else ('Class 0', 'Class 1', 'Class 2')
+    if name == 'Iris':
+        classes = tuple(bunch.target_names)
+    else:
+        classes = ('Class 0', 'Class 1', 'Class 2')
     return Dataset(name, tuple(bunch.feature_names), classes, axes, x_train, x_test, y_train, y_test)
 
 
-@dataclass
 class Normalizer:
-    mean: np.ndarray
-    scale: np.ndarray
+    """Subtract the mean and divide by the standard deviation of the training rows."""
 
-    @classmethod
-    def fit(cls, train):
-        scale = train.std(axis=0)
-        return cls(train.mean(axis=0), np.where(scale > 0, scale, 1.0))
+    def __init__(self, mean, scale):
+        self.mean = mean
+        self.scale = scale
+
+    @staticmethod
+    def fit(train):
+        mean = train.mean(axis=0)
+        scale = train.std(axis=0).copy()
+        for index in range(len(scale)):
+            if scale[index] == 0:
+                scale[index] = 1.0
+        return Normalizer(mean, scale)
 
     def transform(self, values):
         return (values - self.mean) / self.scale
