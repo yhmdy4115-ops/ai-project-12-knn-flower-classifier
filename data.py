@@ -39,23 +39,3 @@ def load(name):
     else:
         classes = ('Class 0', 'Class 1', 'Class 2')
     return Dataset(name, tuple(bunch.feature_names), classes, axes, x_train, x_test, y_train, y_test)
-
-
-class Normalizer:
-    """Subtract the mean and divide by the standard deviation of the training rows."""
-
-    def __init__(self, mean, scale):
-        self.mean = mean
-        self.scale = scale
-
-    @staticmethod
-    def fit(train):
-        mean = train.mean(axis=0)
-        scale = train.std(axis=0).copy()
-        for index in range(len(scale)):
-            if scale[index] == 0:
-                scale[index] = 1.0
-        return Normalizer(mean, scale)
-
-    def transform(self, values):
-        return (values - self.mean) / self.scale
