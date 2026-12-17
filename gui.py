@@ -10,13 +10,51 @@ from data import load
 from experiments import CONFIGS, evaluate
 from scratch import KNN
 
-W, H = 1440, 900
+W, H = 1548, 900
+CONTENT, SIDE = 1440, 108
 LADDER = (0.76, 0.8, 0.86, 0.92, 1.0, 1.08, 1.2, 1.35, 1.55)
 ASSETS = Path(__file__).with_name('assets')
+
+THEMES = {
+    'dark': {
+        'bg_top': '#070C15', 'bg_bottom': '#111E31',
+        'nav': '#0C1424', 'panel': '#131F32', 'inset': '#0E1A2B',
+        'line': '#33455F', 'grid': '#22314A', 'ink': '#F8FBFF', 'muted': '#C7D6E9',
+        'accent': '#57F5CF', 'second': '#C4B2FF', 'third': '#FFD79A', 'active': '#0F3E37',
+        'panel_hi': '#1D2C43', 'solid_ink': '#082624', 'soft_line': '#557987',
+        'cell_diag': '#1C4A46', 'cell_hit': '#423358',
+    },
+    'light': {
+        'bg_top': '#F5F8FC', 'bg_bottom': '#E5ECF5',
+        'nav': '#FFFFFF', 'panel': '#FFFFFF', 'inset': '#EFF4FA',
+        'line': '#C4D2E1', 'grid': '#DCE5EF', 'ink': '#0D1B2B', 'muted': '#47596F',
+        'accent': '#0B7F68', 'second': '#5741C4', 'third': '#9A6104', 'active': '#CFEDE4',
+        'panel_hi': '#F7FAFD', 'solid_ink': '#FFFFFF', 'soft_line': '#7C93AA',
+        'cell_diag': '#D5EFE8', 'cell_hit': '#E4DEF8',
+    },
+}
 BG, NAV, PANEL, INSET = '#070C15', '#0C1424', '#131F32', '#0E1A2B'
 LINE, GRID, WHITE, MUT = '#33455F', '#22314A', '#F8FBFF', '#C7D6E9'
 MINT, LILAC, GOLD, DARK = '#57F5CF', '#C4B2FF', '#FFD79A', '#0F3E37'
+BG_BOTTOM, PANEL_HI, SOLID_INK = '#111E31', '#1D2C43', '#082624'
+SOFT_LINE, CELL_DIAG, CELL_HIT = '#557987', '#1C4A46', '#423358'
 COLORS = (GOLD, MINT, LILAC)
+
+
+def set_theme(name):
+    """Swap every colour the drawing routines read from one palette table."""
+    global BG, BG_BOTTOM, NAV, PANEL, INSET, LINE, GRID, WHITE, MUT
+    global MINT, LILAC, GOLD, DARK, COLORS
+    global PANEL_HI, SOLID_INK, SOFT_LINE, CELL_DIAG, CELL_HIT
+    theme = THEMES[name]
+    BG, BG_BOTTOM = theme['bg_top'], theme['bg_bottom']
+    NAV, PANEL, INSET = theme['nav'], theme['panel'], theme['inset']
+    LINE, GRID = theme['line'], theme['grid']
+    WHITE, MUT = theme['ink'], theme['muted']
+    MINT, LILAC, GOLD, DARK = theme['accent'], theme['second'], theme['third'], theme['active']
+    PANEL_HI, SOLID_INK = theme['panel_hi'], theme['solid_ink']
+    SOFT_LINE, CELL_DIAG, CELL_HIT = theme['soft_line'], theme['cell_diag'], theme['cell_hit']
+    COLORS = (GOLD, MINT, LILAC)
 
 
 class Round:
@@ -135,15 +173,22 @@ class App:
         self.clock = pg.time.Clock()
         self.hotspots = []
         self.mouse = None
-        self.ar_missing = set()
         self.ar_blank = pg.Surface((1,1), pg.SRCALPHA)
         self.ar_cache = {}
         self.en_cache = {}
         self.fonts = {}
-        ar_folder = ASSETS / 'ar'
-        atlas = pg.image.load(ar_folder / 'atlas.png').convert_alpha()
-        rects = json.loads((ar_folder / 'atlas.json').read_text(encoding='utf-8'))
-        self.ar_raw = {key: atlas.subsurface(rect) for key, rect in rects.items()}
+        self.lang = 'ar'
+        self.theme = 'dark'
+        set_theme(self.theme)
+        self.dx = 0
+        self.atlas = {}
+        self.ar_missing = {'ar': set(), 'en': set()}
+        self.fits = []
+        for code in ('ar', 'en'):
+            folder = ASSETS / code
+            sheet = pg.image.load(folder / 'atlas.png').convert_alpha()
+            rects = json.loads((folder / 'atlas.json').read_text(encoding='utf-8'))
+            self.atlas[code] = {key: sheet.subsurface(rect) for key, rect in rects.items()}
         self.datasets = {name: load(name) for name in ('Iris','Wine')}
         self.screen = 'menu'
         self.name, self.k, self.metric, self.normalized = name,k,metric,normalized
@@ -189,17 +234,21 @@ class App:
         self.s = min(self.sx, self.sy)
         steps = [step for step in LADDER if step <= self.s + 1e-9]
         self.f = steps[-1] if steps else LADDER[0]
+        self.dx = self.content_x()
         self.canvas = pg.Surface((self.ww, self.wh)).convert()
         strip = pg.Surface((1, self.wh))
-        top, bottom = pg.Color('#070C15'), pg.Color('#111E31')
+        top, bottom = pg.Color(BG), pg.Color(BG_BOTTOM)
         for row in range(self.wh):
             strip.set_at((0, row), top.lerp(bottom, row / max(1, self.wh - 1)))
         self.backdrop = pg.transform.scale(strip, (self.ww, self.wh)).convert()
         self.ar_cache.clear()
         self.en_cache.clear()
 
+    def content_x(self):
+        return 0 if self.lang == 'ar' else SIDE
+
     def X(self, x):
-        return int(round(x * self.sx))
+        return int(round((x + self.dx) * self.sx))
 
     def Y(self, y):
         return int(round(y * self.sy))
@@ -316,13 +365,13 @@ class App:
         return self.fonts[key]
 
     def ar(self, key, size, color, bold):
-        cache_key = (key, self.px(size), color, bold)
+        cache_key = (self.lang, key, self.px(size), color, bold)
         if cache_key in self.ar_cache:
             return self.ar_cache[cache_key]
         weight = 'B' if bold else 'R'
-        raw = self.ar_raw.get(f'{key}-{weight}-{self.px(size)}')
+        raw = self.atlas[self.lang].get(f'{key}-{weight}-{self.px(size)}')
         if raw is None:
-            self.ar_missing.add((key, size, bool(bold)))
+            self.ar_missing[self.lang].add((key, size, bool(bold)))
             raw = self.ar_blank
         image = raw.copy()
         image.fill(pg.Color(color),special_flags=pg.BLEND_RGBA_MULT)
@@ -335,17 +384,20 @@ class App:
             self.en_cache[cache_key] = self.font(size, bold).render(s, True, color)
         return self.en_cache[cache_key]
 
-    def text(self, x, y, s, size=18, color=WHITE, align='left', bold=False, arabic=False):
+    def text(self, x, y, s, size=18, color=None, align='left', bold=False, arabic=False, limit=None):
+        color = WHITE if color is None else color
         surf = self.ar(s, size, color, bold) if arabic else self.en(str(s), self.px(size), color, bold)
         attr = {'left':'midleft', 'right':'midright', 'center':'center'}[align]
+        if limit is not None:
+            self.fits.append((self.screen, self.lang, self.theme, str(s), round(surf.get_width()/self.sx, 1), limit))
         self.canvas.blit(surf, surf.get_rect(**{attr:self.p(x, y)}))
 
     def width(self, s, size, bold=False, arabic=False):
         surf = self.ar(s, size, WHITE, bold) if arabic else self.en(str(s), self.px(size), WHITE, bold)
         return surf.get_width() / self.sx
 
-    def a(self,x,y,key,size=20,color=WHITE,align='right',bold=False):
-        self.text(x,y,key,size,color,align,bold,True)
+    def a(self,x,y,key,size=20,color=None,align='right',bold=False,limit=None):
+        self.text(x,y,key,size,WHITE if color is None else color,align,bold,True,limit)
 
     def rect(self, box, color, radius=0, border=None):
         target = self.box(box)
@@ -369,13 +421,20 @@ class App:
 
     def panel(self,x,y,w,h):
         self.rect((x,y,w,h),PANEL,22,LINE)
-        self.rect((x+1,y+1,w-2,2),'#1D2C43',1)
+        self.rect((x+1,y+1,w-2,2),PANEL_HI,1)
 
-    def bt(self, box, label, action, active=False, arabic=True, size=19, solid=False):
+    def bt(self, box, label, action, active=False, arabic=True, size=19, solid=False, align='center'):
         x,y,w,h=box
         hover = self.mouse is not None and self.box(box).collidepoint(self.mouse)
         self.rect(box,MINT if solid else DARK if active else INSET,12,None if active or solid else MINT if hover else LINE)
-        self.text(x+w/2,y+h/2,label,size,'#082624' if solid else MINT if active or hover else WHITE,'center',True,arabic)
+        ink = SOLID_INK if solid else MINT if active or hover else WHITE
+        if align == 'start':
+            if self.lang == 'ar':
+                self.text(x+w-12,y+h/2,label,size,ink,'right',True,arabic,w-24)
+            else:
+                self.text(x+12,y+h/2,label,size,ink,'left',True,arabic,w-24)
+        else:
+            self.text(x+w/2,y+h/2,label,size,ink,'center',True,arabic,w-24)
         self.hit(box,action)
 
     def bar(self,x,y,w,share,color=MINT):
@@ -385,27 +444,46 @@ class App:
             self.rect((x+w-length,y,length,9),color,4)
 
     def header(self):
-        self.rect((0,0,W,80),NAV)
-        self.line((0,79),(W,79))
-        self.rect((1336,17,48,46),DARK,13)
+        self.rect((0,0,CONTENT,80),NAV)
+        self.line((0,79),(CONTENT,79))
+        actions = []
+        if self.screen != 'menu':
+            actions.append(('back', 84, self.back, 15))
+        actions.append(('exit', 84, self.quit, 15))
+        actions.append(('lang_en' if self.lang=='ar' else 'lang_ar', 88, self.toggle_lang, 14))
+        actions.append(('theme_light' if self.theme=='dark' else 'theme_dark', 96, self.toggle_theme, 14))
+        if self.lang == 'ar':
+            x = 16
+            for key, width, action, size in actions:
+                self.bt((x,21,width,38),key,action,False,size=size)
+                x += width + 8
+        else:
+            x = CONTENT - 16
+            for key, width, action, size in actions:
+                x -= width
+                self.bt((x,21,width,38),key,action,False,size=size)
+                x -= 8
+
+    def sidebar(self):
+        x0 = 0 if self.lang=='en' else CONTENT
+        self.rect((x0,0,SIDE,H),NAV)
+        self.line((x0,0),(x0,H))
         for dx,dy in ((-7,-7),(7,-7),(-7,7),(7,7)):
-            self.line((1360,40),(1360+dx,40+dy),MINT,1)
-            self.dot(1360+dx,40+dy,4,MINT)
-        self.text(1320,39,'IRIS / KNN',22,WHITE,'right',True)
+            self.line((x0+54,40),(x0+54+dx,40+dy),MINT,1)
+            self.dot(x0+54+dx,40+dy,4,MINT)
+        self.text(x0+SIDE/2,96,'IRIS / KNN',16,WHITE,'center',True)
         for i, key in enumerate(('menu','data','game','reveal','lab')):
-            x=1011-i*92
+            y = 152 + i*64
             if key=='game':
                 action=self.start_selected if self.game is None else (lambda:self.go('game')) if (self.round_mode=='ask' or not self.game.done) else self.begin
             elif key=='reveal' and self.answer_result is None:
-                self.a(x,40,'reveal',16,MUT,'center'); continue
+                self.a(x0+SIDE/2,y+26,'reveal',16,MUT,'center'); continue
             else:
                 action=lambda key=key:self.go(key)
-            self.bt((x-43,21,86,38),key,action,key==self.screen,size=16)
-        self.rect((56,21,202,38),INSET,10,LINE)
-        self.text(74,40,f'{self.name}   /   K = {self.k}',16,MINT,'left',True)
-        if self.screen!='menu':
-            self.bt((300,21,84,38),'back',self.back,False,size=15)
-        self.bt((396,21,84,38),'exit',self.quit,False,size=15)
+            self.bt((x0+8,y,92,52),key,action,key==self.screen,size=16,align='start')
+        self.rect((x0+8,806,92,58),INSET,10,LINE)
+        self.text(x0+SIDE/2,827,self.name,14,MINT,'center',True)
+        self.text(x0+SIDE/2,849,f'K = {self.k}',13,MUT,'center')
 
     def footer(self):
         self.line((56,826),(1384,826))
@@ -414,6 +492,19 @@ class App:
 
     def quit(self):
         self.running=False
+
+    def set_lang(self, code):
+        self.lang=code
+        self.dx=self.content_x()
+        self.ar_cache.clear()
+
+    def toggle_lang(self):
+        self.set_lang('en' if self.lang=='ar' else 'ar')
+
+    def toggle_theme(self):
+        self.theme = 'light' if self.theme=='dark' else 'dark'
+        set_theme(self.theme)
+        self.layout()
 
     def back(self):
         target=self.history.pop() if self.history else 'menu'
@@ -464,7 +555,7 @@ class App:
             self.bt((847-i*197,379,176,44),metric.title(),lambda m=metric:self.select_metric(m),metric==self.metric,False)
         self.bt((847,451,176,44),'on' if self.normalized else 'off',self.toggle_normalized,self.normalized)
         for i, mode in enumerate(('game','entry','ask')):
-            self.bt((999-i*174,526,162,44),mode,lambda m=mode:self.select_mode(m),self.mode==mode,size=17)
+            self.bt((1005-i*182,526,174,44),mode,lambda m=mode:self.select_mode(m),self.mode==mode,size=17)
         self.a(1347,620,'k_label',19,MUT)
         self.bt((852,597,56,46),'-',lambda:self.change_k(-1),False,False,24)
         self.text(935,620,self.k,22,WHITE,'center',True)
@@ -484,7 +575,7 @@ class App:
         for i,k in enumerate(('how1','how2','how3','how4')):
             yy=616+45*i
             self.dot(541,yy,3,MINT)
-            self.a(522,yy,k,19,MUT)
+            self.a(522,yy,k,19,MUT,limit=450)
 
     def feature_key(self,i):
         return ('f' if self.name=='Iris' else 'w')+str(i)
@@ -508,8 +599,12 @@ class App:
             self.a(863,445,'threshold',16,MUT)
         self.a(1354,351,'q_'+self.feature_key(f),34 if manual else 42,WHITE,bold=True)
         amount = format(threshold,'.8g') + (' cm' if self.name=='Iris' else '')
-        self.text(1354,411,amount,57,WHITE,'right',True)
-        self.a(1340-self.width(amount,57,True),411,'qmark',53,WHITE)
+        if self.lang=='en':
+            self.text(1344,411,amount,57,WHITE,'right',True)
+            self.a(1346,411,'qmark',53,WHITE,'left')
+        else:
+            self.text(1354,411,amount,57,WHITE,'right',True)
+            self.a(1340-self.width(amount,57,True),411,'qmark',53,WHITE)
         self.a(1354,467,'range',17,MUT)
         self.text(1190,467,f'{g.low[f]:.4g}  to  {g.high[f]:.4g}',17,MUT,'right')
         self.bt((1110,505,244,73),'yes',lambda:self.vote(True),True,True,32,True)
@@ -565,7 +660,7 @@ class App:
             column, row = divmod(i,7)
             x=748-column*661; y=254+row*66
             self.a(x+601,y+15,self.feature_key(i),20,WHITE,bold=True)
-            self.text(x+601,y+37,feature.replace('_',' '),13,MUT,'right')
+            self.text(x+601,y+37,feature.replace('_',' '),13,MUT,'right',limit=300)
             self.rect((x,y,261,47),DARK if i==self.focus else INSET,9,MINT if i==self.focus else LINE)
             self.text(x+12,y+22,value or '…',19,WHITE if value else MUT)
             self.hit((x,y,261,47),lambda i=i:self.set_focus(i))
@@ -635,7 +730,7 @@ class App:
             fade=min(1,self.age/.52)
             for i,idx in enumerate(ids):
                 px,py=mapped(features[idx]); color=COLORS[self.ds.y_train[idx]]
-                self.line((qx,qy),(qx+(px-qx)*fade,qy+(py-qy)*fade),MINT if i==0 else '#557987',2 if i==0 else 1)
+                self.line((qx,qy),(qx+(px-qx)*fade,qy+(py-qy)*fade),MINT if i==0 else SOFT_LINE,2 if i==0 else 1)
                 if fade>.95:self.dot(px,py,6,color)
                 if i==0:self.dot(px,py,10,color,2)
             pg.draw.polygon(self.canvas,WHITE,[self.p(qx,qy-10),self.p(qx+10,qy),self.p(qx,qy+10),self.p(qx-10,qy)])
@@ -688,16 +783,16 @@ class App:
         self.text(535,245,'Confusion Matrix',24,WHITE,'right',True)
         self.a(535,276,'matrix_desc',15,MUT)
         for i,name in enumerate(self.ds.classes):
-            self.text(240+i*113,314,name,14,MUT,'center',True)
-            self.text(174,353+i*51,name,14,MUT,'right',True)
+            self.text(240+i*113,314,name,14,MUT,'center',True,limit=105)
+            self.text(174,353+i*51,name,14,MUT,'right',True,limit=110)
         for i,row in enumerate(matrix):
             for j,value in enumerate(row):
                 x,y=189+j*113,332+i*51
-                self.rect((x,y,103,42),'#1C4A46' if i==j else ('#423358' if value else INSET),8,LINE)
+                self.rect((x,y,103,42),CELL_DIAG if i==j else (CELL_HIT if value else INSET),8,LINE)
                 self.text(x+51,y+20,int(value),20,MINT if i==j else WHITE,'center',True)
         self.text(535,503,f'Test accuracy: {selected[2]:.1%}',20,MINT,'right',True)
         self.text(81,503,f'K = {self.k}',18,WHITE,'left',True)
-        for i,label in enumerate(('Scratch Euclid','Scratch Manhattan','sklearn Euclid')):
+        for i,label in enumerate(('Euclid','Manhattan','sklearn')):
             self.bt((81+i*151,524,143,35),label,lambda i=i:self.choose_lab(i),i==self.lab_method,False,12)
         self.bt((81,570,183,30),'scaled' if self.lab_scaled else 'raw',self.toggle_lab_scaled,self.lab_scaled,size=15)
         self.bt((300,570,50,30),'-',lambda:self.change_k(-1),False,False,19)
@@ -709,7 +804,7 @@ class App:
         self.a(92,659,'tested',14,MUT,'left')
         for i,label in enumerate(CONFIGS):
             yy=716+i*32;self.rect((84,yy-13,1268,27),INSET,7)
-            self.text(1330,yy,label,17,WHITE,'right',True)
+            self.text(1330,yy,label,17,WHITE,'right',True,limit=1230)
             for flag,x in [(False,713),(True,333)]:
                 accuracy=next(v[2] for v in self.lab_data[label,flag][0] if v[0]==self.k)
                 self.text(x,yy,f'{accuracy:.1%}',17,MINT if label==method and flag==self.lab_scaled else WHITE,'center',True)
@@ -743,6 +838,9 @@ class App:
     def paint(self):
         self.hotspots.clear()
         self.canvas.blit(self.backdrop, (0, 0))
+        self.dx = 0
+        self.sidebar()
+        self.dx = self.content_x()
         self.header()
         {'menu':self.menu,'data':self.dataset_view,'game':self.game_view,'entry':self.entry,'reveal':self.reveal,'lab':self.lab}[self.screen]()
         self.footer()
@@ -758,7 +856,7 @@ class App:
         click = event.type==pg.MOUSEBUTTONDOWN and event.button==1
         drag = event.type==pg.MOUSEMOTION and event.buttons[0]
         if click or drag:
-            x=event.pos[0]/self.sx; y=event.pos[1]/self.sy
+            x=event.pos[0]/self.sx - self.dx; y=event.pos[1]/self.sy
             if self.screen=='game' and self.round_mode=='ask' and 596<=x<=866 and 386<=y<=434:
                 self.choose_threshold(max(1,min(19,round((x-603)/13))));return
             if drag:return
