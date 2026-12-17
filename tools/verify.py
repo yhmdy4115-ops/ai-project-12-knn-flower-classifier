@@ -26,10 +26,10 @@ def check_core():
         assert result==pred and np.array_equal(distances,[1,2,3,5,10][:k])
     assert KNN(2).fit(np.array([[-1],[1]]),[2,0]).predict([[0]])[0]==0
     assert KNN(1).fit([[-1],[1]],[2,0]).predict([[0]])[0]==2
-    assert KNN(1,'manhattan').fit([[3,4]],[0]).neighbors([[0,0]])[1][0,0]==7
+    assert KNN(1,'manhattan').fit([[3,4]],[0]).neighbors([[0,0]])[1][0][0]==7
     for name, total, train in [('Iris',150,105),('Wine',178,124)]:
         ds=load(name); rows,labels,lo,hi,class_counts=ds.overview()
-        assert len(rows)==total and len(ds.train)==train and class_counts.sum()==total
+        assert len(rows)==total and len(ds.train)==train and sum(class_counts)==total
         ng=Normalizer.fit(ds.train)
         assert np.allclose(ng.transform(ds.train).mean(axis=0),0)
         for mystery in ds.train:
