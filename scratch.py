@@ -1,79 +1,74 @@
-import numpy as np
+import math
+from collections import Counter
 
 
-def vote_counts(labels, size=None):
-    """How many votes each class got, as a list of counts by class number."""
-    counts = {}
-    for label in labels:
-        label = int(label)
-        counts[label] = counts.get(label, 0) + 1
-    if size is None:
-        size = int(max(labels)) + 1 if len(labels) else 0
-    return np.array([counts.get(index, 0) for index in range(size)])
+def distance(a, b):
+    """Euclidean distance between two points with any number of features."""
+    return math.sqrt(sum((ai - bi) ** 2 for ai, bi in zip(a, b)))
 
 
-def best_class(votes):
-    """The class with the most votes. On a tie the smaller class number wins."""
-    best = 0
-    for index in range(len(votes)):
-        if votes[index] > votes[best]:
-            best = index
-    return best
+def manhattan(a, b):
+    """Manhattan distance: sum of the absolute differences."""
+    return sum(abs(ai - bi) for ai, bi in zip(a, b))
+
+
+def nearest_neighbours(X, y, new_point, k, metric=distance):
+    """The first two steps of knn_predict, keeping the row number as well.
+
+    Same order as knn_predict: sorted by distance only, so two rows at exactly
+    the same distance stay in the order they sit in the training set.
+    """
+    dists = [(metric(x, new_point), label, index) for index, (x, label) in enumerate(zip(X, y))]
+    dists.sort(key=lambda item: item[0])
+    return dists[:k]
+
+
+def most_voted(votes):
+    """The label with the most votes. On a tie the smaller label wins."""
+    best = max(votes.values())
+    for label in sorted(votes):
+        if votes[label] == best:
+            return label
+
+
+def knn_predict(X, y, new_point, k, metric=distance, verbose=False):
+    # Step 1: distance to every training point
+    dists = [(metric(x, new_point), label) for x, label in zip(X, y)]
+    # Step 2: sort nearest first and keep the first k.
+    # Sorted by distance only, so equal distances keep the training row order.
+    dists.sort(key=lambda item: item[0])
+    nearest = dists[:k]
+    # Step 3: count the votes and return the label with the most of them
+    votes = Counter(label for d, label in nearest)
+    if verbose:
+        print(f'k={k}  nearest:', [(round(d, 2), l) for d, l in nearest])
+        print('     votes:', dict(votes))
+    return most_voted(votes)
 
 
 class KNN:
+    """The same three steps, kept together so the app can reuse one fitted model."""
+
     def __init__(self, k=5, metric='euclidean'):
         if metric not in ('euclidean', 'manhattan'):
             raise ValueError('Choose euclidean or manhattan.')
         self.k = k
         self.metric = metric
+        self.measure = distance if metric == 'euclidean' else manhattan
 
-    def fit(self, features, labels):
-        self.features = np.asarray(features, dtype=float)
-        self.labels = np.asarray(labels, dtype=int)
-        if not 1 <= self.k <= len(self.features):
+    def fit(self, X, y):
+        self.X = [list(row) for row in X]
+        self.y = [int(label) for label in y]
+        if not 1 <= self.k <= len(self.X):
             raise ValueError('K must be between 1 and the number of training samples.')
         return self
 
-    def class_count(self):
-        """How many classes the training labels use."""
-        return int(self.labels.max()) + 1
+    def predict(self, points):
+        return [knn_predict(self.X, self.y, point, self.k, self.measure) for point in points]
 
-    def distance(self, point, row):
-        """Distance from one point to one training row."""
-        if self.metric == 'euclidean':
-            return float(np.sqrt(np.sum((point - row) ** 2)))
-        return float(np.sum(np.abs(point - row)))
-
-    def neighbors(self, observations, k=None):
-        """The k nearest training rows for each observation."""
-        k = self.k if k is None else k
-        if not 1 <= k <= len(self.features):
-            raise ValueError('Invalid K.')
-        if np.ndim(observations) == 1:
-            observations = [observations]
-        all_indices = []
-        all_distances = []
-        for observation in observations:
-            pairs = []
-            for index in range(len(self.features)):
-                pairs.append((self.distance(observation, self.features[index]), index))
-            pairs.sort()
-            nearest = pairs[:k]
-            all_indices.append([index for _, index in nearest])
-            all_distances.append([distance for distance, _ in nearest])
-        return all_indices, all_distances
-
-    def predict(self, observations):
-        indices, _ = self.neighbors(observations)
-        answers = []
-        for row in indices:
-            votes = vote_counts([self.labels[index] for index in row], self.class_count())
-            answers.append(best_class(votes))
-        return answers
-
-    def explain(self, observation):
-        indices, distances = self.neighbors(observation)
-        indices, distances = indices[0], distances[0]
-        votes = vote_counts([self.labels[index] for index in indices], self.class_count())
-        return best_class(votes), votes, indices, distances
+    def explain(self, point):
+        """The prediction, the votes per class, and the neighbours behind them."""
+        nearest = nearest_neighbours(self.X, self.y, point, self.k, self.measure)
+        votes = Counter(label for d, label, index in nearest)
+        counts = [votes.get(index, 0) for index in range(max(self.y) + 1)]
+        return most_voted(votes), counts, [i for d, l, i in nearest], [d for d, l, i in nearest]
