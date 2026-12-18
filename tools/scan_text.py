@@ -79,6 +79,11 @@ def walk(app):
         app.paint()
         app.go('menu')
         app.paint()
+        for mode in ('game', 'ask', 'entry'):
+            app.select_mode(mode)
+            app.paint()
+        app.select_mode('game')
+
     for name in ('Iris', 'Wine'):
         app.choose_dataset(name)
         for index in range(len(app.ds.features)):

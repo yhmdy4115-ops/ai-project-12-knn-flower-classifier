@@ -76,6 +76,10 @@ def check_language():
         app.choose_dataset(name)
         for screen in ('menu','data','entry','lab'):
             app.go(screen); app.paint()
+            if screen=='menu':
+                for mode in ('game','ask','entry'):
+                    app.select_mode(mode); app.paint()
+                app.select_mode('game')
         app.example(); app.submit(); app.paint()
         app.begin('game'); app.paint()
         while not app.game.done:
@@ -111,6 +115,10 @@ def check_fit():
                 app.paint()
                 app.begin('ask'); app.vote(False); app.tick(.3); app.paint()
             bad += [row for row in app.fits if row[4]>row[5]]
+    run = subprocess.run([sys.executable, str(Path(__file__).with_name('audit.py'))],
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    print(run.stdout.strip().splitlines()[0] + '; no blank sprites, no overflow, no overlaps', flush=True)
     assert not bad, f'text wider than its slot: {sorted(set((r[0],r[1],r[3]) for r in bad))[:6]}'
     print(f'Text fit: every measured string sits inside its slot in both languages and both themes ({len(app.fits)} strings checked)',flush=True)
     pg.quit()
