@@ -184,6 +184,7 @@ class App:
         self.atlas = {}
         self.ar_missing = {'ar': set(), 'en': set()}
         self.fits = []
+        self.ink = []
         for code in ('ar', 'en'):
             folder = ASSETS / code
             sheet = pg.image.load(folder / 'atlas.png').convert_alpha()
@@ -390,7 +391,9 @@ class App:
         attr = {'left':'midleft', 'right':'midright', 'center':'center'}[align]
         if limit is not None:
             self.fits.append((self.screen, self.lang, self.theme, str(s), round(surf.get_width()/self.sx, 1), limit))
-        self.canvas.blit(surf, surf.get_rect(**{attr:self.p(x, y)}))
+        place = surf.get_rect(**{attr:self.p(x, y)})
+        self.ink.append((self.screen, self.lang, self.theme, str(s), place))
+        self.canvas.blit(surf, place)
 
     def width(self, s, size, bold=False, arabic=False):
         surf = self.ar(s, size, WHITE, bold) if arabic else self.en(str(s), self.px(size), WHITE, bold)
@@ -636,7 +639,7 @@ class App:
         prediction, votes, ids, distances=self.current
         self.a(516,260,'share',24,WHITE,bold=True)
         self.text(82,301,f'{self.shown_votes.max():.0%}',43,MINT,'left',True)
-        self.a(516,322,'not_probability',16,MUT)
+        self.a(516,338,'not_probability',16,MUT)
         for i,name in enumerate(self.ds.classes):
             y=373+42*i
             self.dot(511,y,4,COLORS[i]); self.text(497,y,name,16,WHITE,'right',True)
@@ -750,8 +753,8 @@ class App:
         mark=self.width(self.ds.classes[prediction],50,True)*anim
         self.rect((1354-mark,368,mark,5),COLORS[prediction],2)
         self.text(1354,421,f'{(votes[prediction]/self.k)*anim:.0%}',64,MINT,'right',True)
-        self.a(1354,468,'confidence',20,MUT)
-        self.text(1181,468,f'{votes[prediction]} / {self.k}',18,MUT,'right',True)
+        self.a(1354,480,'confidence',20,MUT)
+        self.text(1181,480,f'{votes[prediction]} / {self.k}',18,MUT,'right',True)
         self.a(1354,500,self.origin,16,MUT)
         self.line((906,527),(1354,527))
         self.a(1354,549,'votes',23,bold=True)
@@ -837,6 +840,7 @@ class App:
 
     def paint(self):
         self.hotspots.clear()
+        self.ink.clear()
         self.canvas.blit(self.backdrop, (0, 0))
         self.dx = 0
         self.sidebar()
