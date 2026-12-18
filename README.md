@@ -152,7 +152,7 @@
 | `assets/` | الخطوط (Noto) وatlases النصوص للعربي والإنجليزي |
 | `reports/` | كل جداول النتائج كـ CSV |
 | `screenshots/` | صور الشاشات اللي فوق |
-| `tools/` | سكربتات البناء والفحص: `build_text.py`، `scan_text.py`، `verify.py`، `audit.py` |
+| `tools/` | سكربتات البناء والفحص: `tools/build_text.py`، `tools/scan_text.py`، `tools/verify.py`، `tools/audit.py` |
 
 ---
 
