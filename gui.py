@@ -512,9 +512,20 @@ class App:
         set_theme(self.theme)
         self.layout()
 
+    def can_show(self,screen):
+        if screen=='reveal':
+            return self.answer_result is not None
+        if screen=='game':
+            return self.game is not None
+        return True
+
     def back(self):
-        target=self.history.pop() if self.history else 'menu'
-        self.go(target,push=False)
+        while self.history:
+            target=self.history.pop()
+            if self.can_show(target):
+                self.go(target,push=False)
+                return
+        self.go('menu',push=False)
 
     def toggle_fullscreen(self):
         self.fullscreen=not self.fullscreen
