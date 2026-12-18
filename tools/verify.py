@@ -124,6 +124,51 @@ def check_fit():
     pg.quit()
 
 
+def check_normalized():
+    """A single point must survive normalization in every play mode, and in the console."""
+    app=App(normalized=True)
+    app.window=pg.display.set_mode((1280,720))
+    app.layout()
+    seen=[]
+    for name in ('Iris','Wine'):
+        app.choose_dataset(name)
+        for mode in ('game','ask','entry'):
+            app.begin(mode)
+            if mode=='entry':
+                app.go('entry'); app.example(); app.submit()
+            elif mode=='ask':
+                mystery=app.ds.test[0]; asked=0
+                while not app.game.done and asked<8:
+                    app.vote(mystery[app.manual_feature]>app.manual_question()[1])
+                    app.manual_step=8; asked+=1
+                app.finish(app.game.estimate(),'estimate')
+            else:
+                mystery=app.ds.test[0]; asked=0
+                while not app.game.done and asked<30:
+                    feature,threshold,_=app.game.question()
+                    app.vote(mystery[feature]>threshold); asked+=1
+                app.tick(1)
+            assert app.answer_result is not None, f'{name} {mode}: no prediction with normalization on'
+            prediction,votes,indices,distances=app.answer_result
+            assert len(votes)==len(app.ds.classes) and np.all(np.isfinite(distances))
+            assert len(indices)==app.k and len(distances)==app.k
+            app.paint()
+            seen.append(f'{name} {mode}')
+    pg.quit()
+    inputs={'Iris':'5.1\n3.5\n1.4\n0.2\n',
+            'Wine':'13.5\n2.1\n2.4\n17.0\n105.0\n2.8\n2.9\n0.3\n1.7\n5.0\n1.0\n3.1\n1050.0\n',
+            'Iris comma':'5,1\n3,5\n1,4\n0,2\n'}
+    root=Path(__file__).resolve().parents[1]
+    for name,text in inputs.items():
+        dataset=name.split()[0]
+        run=subprocess.run([sys.executable,str(root/'main.py'),'--console','--normalize','--dataset',dataset],
+                           input=text,capture_output=True,text=True)
+        assert run.returncode==0, f'console --normalize failed for {name}: {run.stderr[-400:]}'
+        assert 'Prediction:' in run.stdout, f'console --normalize printed no prediction for {name}: {run.stdout[-300:]}'
+        seen.append(f'{name} console')
+    print(f'Normalization: a single point predicts in all three play modes and the console ({len(seen)} paths checked)',flush=True)
+
+
 def click(app,x,y):
     pg.event.post(pg.event.Event(pg.MOUSEBUTTONDOWN,{'pos':(app.X(x),app.Y(y)),'button':1}))
 
@@ -188,4 +233,5 @@ if __name__=='__main__':
     check_core()
     check_language()
     check_fit()
+    check_normalized()
     if len(sys.argv)>1: record(Path(sys.argv[1]))
