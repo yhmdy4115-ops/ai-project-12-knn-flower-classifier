@@ -16,7 +16,13 @@ def console(ds, k, metric, scaled):
     for feature in ds.features:
         while True:
             try:
-                value = float(input(f'{feature}: '))
+                typed = input(f'{feature}: ')
+            except EOFError:
+                print()
+                print('No more input.')
+                raise SystemExit(1)
+            try:
+                value = float(typed.replace(',', '.').strip())
                 if not np.isfinite(value) or abs(value) > 1e12:
                     raise ValueError
                 values.append(value)
@@ -26,7 +32,7 @@ def console(ds, k, metric, scaled):
     if scaled:
         scaler = StandardScaler().fit(ds.train)
         train = scaler.transform(ds.train)
-        point = scaler.transform(values)
+        point = scaler.transform(np.atleast_2d(values))[0]
     else:
         train = ds.train
         point = np.asarray(values)
