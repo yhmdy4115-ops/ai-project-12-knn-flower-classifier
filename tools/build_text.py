@@ -99,7 +99,7 @@ TEXT = {
     'data_title': [41],
     'dataset': [21],
     'dist': [16],
-    'entry': [16, 17],
+    'entry': [16, 17, 24],
     'entry_desc': [20],
     'entry_title': [41],
     'estimate': [16],
