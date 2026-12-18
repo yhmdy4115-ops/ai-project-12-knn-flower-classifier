@@ -490,7 +490,7 @@ class App:
 
     def footer(self):
         self.line((56,826),(1384,826))
-        self.text(56,884,'INTRODUCTION TO AI  /  PROJECT 12',13,MUT,'left',True)
+        self.text(56,884,'INTRODUCTION TO AI  /  KNN CLASSIFIER',13,MUT,'left',True)
         self.a(1384,884,'brand',14,MUT)
 
     def quit(self):
