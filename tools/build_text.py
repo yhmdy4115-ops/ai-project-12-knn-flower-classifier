@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, features
 from english_text import EN
 
 ROOT = Path(__file__).resolve().parents[1] / 'assets'
@@ -204,6 +203,8 @@ TEXT = {
 
 
 def build(language='ar'):
+    from PIL import Image, ImageDraw, ImageFont, features
+
     arabic = language == 'ar'
     copy = COPY if arabic else EN
     folder = ROOT / language
