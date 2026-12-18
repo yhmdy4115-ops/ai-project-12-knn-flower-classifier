@@ -226,7 +226,10 @@ class App:
             self.current = self.model.explain(self.values(self.game.estimate()))
 
     def values(self, x):
-        return self.normalizer.transform(x) if self.normalizer else np.asarray(x)
+        if not self.normalizer:
+            return np.asarray(x)
+        scaled = self.normalizer.transform(np.atleast_2d(x))
+        return scaled[0] if np.asarray(x).ndim == 1 else scaled
 
     def layout(self):
         self.ww, self.wh = self.window.get_size()
