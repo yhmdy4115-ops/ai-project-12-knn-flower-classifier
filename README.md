@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# 🌸 المشروع 12: مصنّف الزهور بـ KNN — تطبيق (GUI)
+# 🌸 مصنّف الزهور بـ KNN — تطبيق (GUI)
 
 ![Python](https://img.shields.io/badge/Python-3.12%20x64-3776AB?logo=python&logoColor=white)
 ![pygame](https://img.shields.io/badge/pygame-2.6.1-1f8a4c)
@@ -189,6 +189,6 @@ py -3.12 main.py --dataset Wine --report
 
 ---
 
-**Built with plain Python, pygame, NumPy and scikit-learn.** · *Introduction to AI — Project 12*
+**Built with plain Python, pygame, NumPy and scikit-learn.** · *Introduction to AI — KNN Flower Classifier*
 
 </div>
