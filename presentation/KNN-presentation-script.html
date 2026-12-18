@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مصنّف الزهور بـ KNN · سكربت العرض</title>
+<style>
+  :root{
+    --bg1:#070C15; --bg2:#111E31; --panel:#131F32; --panel2:#0E1A2B;
+    --line:#2A3B54; --ink:#F4F9FF; --muted:#AEC2D9;
+    --mint:#57F5CF; --lilac:#C4B2FF; --gold:#FFD79A;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1100px 520px at 85% -8%, #13263d 0%, rgba(19,38,61,0) 62%),
+      linear-gradient(180deg, var(--bg1) 0%, var(--bg2) 55%, #060a12 100%);
+    background-color:var(--bg1);
+    color:var(--ink);
+    font-family:"Noto Sans Arabic","Noto Kufi Arabic","Segoe UI",sans-serif;
+    font-size:17.5px;
+    line-height:2.05;
+    -webkit-font-smoothing:antialiased;
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
+  }
+  .wrap{max-width:900px;margin:0 auto;padding:38px 22px 90px}
+
+  /* ---------- cover ---------- */
+  .cover{padding:26px 0 8px}
+  .kicker{
+    font-size:12.5px;letter-spacing:.13em;color:var(--mint);
+    text-transform:uppercase;margin:0 0 18px;
+    padding-inline-start:6px;line-height:1.6
+  }
+  h1{
+    font-family:"Noto Kufi Arabic","Noto Sans Arabic",sans-serif;
+    font-size:46px;line-height:1.35;margin:0 0 14px;font-weight:800;letter-spacing:-.5px
+  }
+  .lede{font-size:20px;color:var(--ink);margin:0 0 6px;max-width:34ch}
+  .rule{height:4px;width:96px;border-radius:4px;background:linear-gradient(90deg,var(--mint),var(--lilac));margin:26px 0}
+  .note{
+    font-size:15px;color:var(--muted);margin:0;max-width:56ch;
+    background:rgba(255,255,255,.04);border-radius:12px;padding:12px 16px;
+    border:1px solid rgba(255,255,255,.06)
+  }
+  .note b{color:var(--ink);font-weight:600}
+  .cover-meta{list-style:none;margin:26px 0 0;padding:0;font-size:15px;color:var(--muted)}
+  .cover-meta li{margin:0 0 6px}
+  .cover-meta span{color:var(--ink);font-weight:600;margin-inline-end:8px}
+
+  /* ---------- toc ---------- */
+  .toc{margin:46px 0 0}
+  .toc h2{
+    font-family:"Noto Kufi Arabic",sans-serif;
+    font-size:15px;letter-spacing:.14em;color:var(--muted);
+    font-weight:600;margin:0 0 14px;text-transform:uppercase
+  }
+  .toc ol{list-style:none;margin:0;padding:0;counter-reset:t}
+  .toc li{
+    display:flex;align-items:baseline;gap:14px;
+    padding:11px 14px;border-radius:12px;background:rgba(255,255,255,.03);
+    border:1px solid rgba(255,255,255,.05);margin-bottom:8px;font-size:16px
+  }
+  .toc .n{color:var(--mint);font-weight:700;font-size:14px;min-width:22px}
+  .toc .nm{font-weight:600}
+  .toc .rl{color:var(--muted);font-size:14.5px;flex:1}
+
+  /* ---------- parts ---------- */
+  .part{margin:52px 0 0;padding:26px 24px 30px;border-radius:20px;
+    background:linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015));
+    border:1px solid rgba(255,255,255,.07);
+    box-shadow:0 18px 50px -30px rgba(0,0,0,.9)}
+  .head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .num{
+    font-family:"Noto Kufi Arabic",sans-serif;font-weight:800;font-size:15px;
+    color:#062018;background:var(--accent);border-radius:11px;
+    padding:5px 11px;line-height:1.4
+  }
+  .who{flex:1;min-width:200px}
+  .part h2{
+    font-family:"Noto Kufi Arabic",sans-serif;font-size:25px;line-height:1.5;
+    margin:0;font-weight:700
+  }
+  .role{margin:2px 0 0;font-size:15.5px;color:var(--accent)}
+  .dur{
+    font-size:13.5px;color:var(--muted);border:1px solid rgba(255,255,255,.12);
+    border-radius:999px;padding:3px 12px;white-space:nowrap
+  }
+  .files{
+    margin:16px 0 0;font-size:14.5px;color:var(--muted);
+    border-top:1px solid rgba(255,255,255,.07);padding-top:12px
+  }
+  .files span{color:var(--ink);font-weight:600;margin-inline-end:8px}
+  .cue{
+    display:block;font-size:14px;color:var(--muted);margin:16px 0;
+    background:rgba(255,255,255,.045);border-inline-start:3px solid var(--accent);
+    border-radius:10px;padding:7px 13px;line-height:1.8
+  }
+  .part p.say{margin:0 0 15px;font-size:17.5px}
+  .part p.say:last-child{margin-bottom:0}
+  bdi{unicode-bidi:isolate}
+  .q{color:var(--accent);font-weight:600}
+  .end{
+    margin:44px 0 0;padding:22px 24px;border-radius:18px;
+    background:rgba(87,245,207,.06);border:1px solid rgba(87,245,207,.22);
+    font-size:15.5px;color:var(--muted)
+  }
+  .end b{color:var(--ink)}
+
+  @media (max-width:560px){
+    body{font-size:16.5px;line-height:2}
+    .wrap{padding:24px 14px 70px}
+    h1{font-size:31px}
+    .lede{font-size:17px}
+    .part{padding:20px 16px 24px;border-radius:16px;margin-top:34px}
+    .part h2{font-size:20px}
+    .toc li{flex-wrap:wrap;gap:6px}
+    .toc .rl{flex-basis:100%}
+    .dur{display:none}
+  }
+
+  @page{size:A4;margin:14mm 14mm}
+  @media print{
+    body{font-size:11pt;line-height:1.74;background:#070C15}
+    .wrap{max-width:none;padding:0}
+    .cover{padding-top:0;break-after:page}
+    .toc{break-after:page;margin-top:0}
+    .part{break-before:page;margin:0;padding:11pt 13pt 13pt;box-shadow:none;
+      background:rgba(255,255,255,.04)}
+    .part p.say{margin-bottom:8pt}
+    .cue{margin:7pt 0;padding:4pt 9pt}
+    .part p.say,.head,.files,.cue,.toc li{break-inside:avoid}
+    .part h2{font-size:16pt}
+    .head{margin-bottom:2pt}
+    h1{font-size:29pt}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="cover">
+  <p class="kicker">Introduction to AI · KNN Classifier</p>
+  <h1>مصنّف الزهور بـ KNN</h1>
+  <p class="lede">سكربت العرض الشفهي. ستة أفراد، وكل واحد بيفتح الملف ويلاقي الجزء بتاعه ويقراه.</p>
+  <div class="rule"></div>
+  <p class="note">الكلام اللي بين قوسين مربعة <b>[ ]</b> دي تعليمات مش بتتقال: شاشة تفتحها، أو حاجة تدوس عليها، أو سطر تشاور عليه في الكود. الكلام العادي هو اللي بيتقرا بصوت عالي.</p>
+  <ul class="cover-meta">
+    <li><span>الترتيب</span> محمود، علياء، شهد، يوسف، يوسف هاني، يوأنس</li>
+    <li><span>المدة</span> حوالي 20 دقيقة كلام، من غير الأسئلة</li>
+    <li><span>الملفات</span> gui.py · data.py · scratch.py · baseline.py · experiments.py · مجلد reports · مجلد tools</li>
+    <li><span>الأرقام</span> كلها من مجلد reports عند <bdi>K=5</bdi>، ومتطابقة مع الـ README. لو حد غيّر الـ K أو الـ scaling على الشاشة، الرقم اللي على الشاشة هو الصح في اللحظة دي.</li>
+  </ul>
+
+  <nav class="toc">
+    <h2>الأجزاء</h2>
+    <ol>
+      <li><span class="n">01</span><span class="nm">محمود علي محمود بدران</span><span class="rl">التجارب والمقارنة</span></li>
+      <li><span class="n">02</span><span class="nm">علياء خالد رمضان جابر</span><span class="rl">تحميل البيانات وتقسيمها</span></li>
+      <li><span class="n">03</span><span class="nm">شهد محمد بدوي ابوسيف</span><span class="rl">الخوارزمية</span></li>
+      <li><span class="n">04</span><span class="nm">يوسف حمدي ميخائيل فريد</span><span class="rl">اللعبة والواجهة</span></li>
+      <li><span class="n">05</span><span class="nm">يوسف هاني ربيع علي</span><span class="rl">المختبر</span></li>
+      <li><span class="n">06</span><span class="nm">يوأنس جرجس ولسن جرجس</span><span class="rl">المراجعة والاختبار</span></li>
+    </ol>
+  </nav>
+</header>
+
+<!-- ===================== 01 ===================== -->
+<section class="part" style="--accent:var(--mint)">
+  <div class="head">
+    <span class="num">01</span>
+    <div class="who">
+      <h2>محمود علي محمود بدران</h2>
+      <p class="role">التجارب والمقارنة</p>
+    </div>
+    <span class="dur">٣ دقايق ونص</span>
+  </div>
+  <p class="files"><span>الملفات</span> experiments.py · شاشة البيانات</p>
+
+  <p class="cue">[يفتح شاشة البيانات من الشريط الجانبي، وهي على Iris]</p>
+
+  <p class="say">السلام عليكم. إحنا ستة، والمشروع بتاعنا تطبيق GUI واحد بيعمل حاجة واحدة: بتدخل قياسات وردة أو نبيتة، والتطبيق يقولك النوع إيه، وكمان يوريك إزاي وصل للقرار.</p>
+
+  <p class="say">وإحنا هنمشي على المشروع من الأول للآخر: البيانات، والخوارزمية، والواجهة، واللعبة، والمختبر. والمصحح هيشوف الشاشات شغالة قدامه، والأرقام اللي طلعت من الكود، والمقارنة مع <bdi>sklearn</bdi>. وأنا هبدأ بالشاشة اللي بتوريك إحنا شغالين على إيه، وبعدها الملف اللي بيطلع الأرقام.</p>
+
+  <p class="say">ودي شاشة البيانات. على اليمين كل feature ومقابلها المدى بتاعها، وعلى الشمال الأنواع وعدد العينات في كل نوع، وتحت scatter plot لأي featureين: في <bdi>Iris</bdi> بنرسم طول البتلة مع عرض البتلة، وفي <bdi>Wine</bdi> بنرسم الـ alcohol مع الـ color intensity. كل نقطة عينة، ولونها نوعها.</p>
+
+  <p class="say">ومن الرسمة دي تشوف بعينك إن <bdi>setosa</bdi> واقفة لوحدها، وإن <bdi>versicolor</bdi> و<bdi>virginica</bdi> فيهم تداخل. والتداخل ده هو سبب كل الغلطة اللي هتشوفوها في الأرقام بعدين. والشاشة دي للقراءة بس، مفيش حاجة بتتعدل فيها.</p>
+
+  <p class="cue">[يفتح experiments.py]</p>
+
+  <p class="say">والملف اللي بعده هو <bdi>experiments.py</bdi>، وهو اللي بيطلع الأرقام. فيه أربع حاجات، وأنا هقف على الأربعة.</p>
+
+  <p class="say">أول حاجة <bdi>accuracy</bdi>: عدد الإجابات الصح على العدد الكلي. يعني 44 من 45 معناها 97.8 في المية. بسيطة، بس لازم نتفق إننا بنحسبها على صفوف الموديل ماشافهاش قبل كده، ودي فايدة الـ Test.</p>
+
+  <p class="say">تاني حاجة <bdi>confusion</bdi>: مصفوفة الصفوف فيها النوع الحقيقي والأعمدة النوع المتوقع، والقطر هو الإجابات الصح. الفايدة منها إنها بتقولك الموديل غلط في إيه، مش بس غلط قد إيه.</p>
+
+  <p class="cue">[يشاور على سطر 33، دالة evaluate]</p>
+
+  <p class="say">تالت حاجة <bdi>evaluate</bdi>، وهي قلب المقارنة. بتجرّب كل K في القايمة دي: 1 و3 و5 و7 و9 و11 و13 و15 و25 و41 و61 و81، وكمان عدد صفوف الـ Train كله، والـ K اللي إحنا مختارينه. وبتعمل ده تلات مرات: Euclidean بالكود بتاعنا، وManhattan بالكود بتاعنا، وEuclidean بـ <bdi>sklearn</bdi>. وكل ده مرتين: raw وscaled. يعني ست صفوف مقارنة عند كل K، وده اللي بيخلي جدول المقارنة في المختبر ممكن أصلاً.</p>
+
+  <p class="cue">[يشاور على سطر 70، دالة export]</p>
+
+  <p class="say">ورابع حاجة <bdi>export</bdi>، وهي اللي بتكتب كل ده في CSV في مجلد <bdi>reports</bdi>: ملف للـ accuracy مع كل K، وملف للمقارنة عند الـ K المختار، وستة ملفات confusion matrix لكل داتاسيت، 16 ملف في المجموع. وأنا حريص على حاجة هنا: مفيش رقم في المشروع مكتوب بإيد، كل رقم بيتقرا من الملفات دي.</p>
+
+  <p class="cue">[يشاور على جدول النتائج في الـ README]</p>
+
+  <p class="say">والأرقام نفسها معناها إيه؟ عند <bdi>K=5</bdi> في <bdi>Iris</bdi> من غير scaling: Train <bdi>0.9714</bdi> وTest <bdi>0.9778</bdi>. والـ Test أعلى من الـ Train، وده عادي في داتا صغيرة زي <bdi>Iris</bdi>، مش معناه إن فيه حاجة غلط. وفي <bdi>Wine</bdi> من غير scaling: Train <bdi>0.8065</bdi> وTest <bdi>0.7222</bdi>، والفرق الكبير ده إشارة إن الـ features بمقاييس مختلفة، ودي الحكاية اللي هتقولها علياء ويوسف هاني بعدين.</p>
+
+  <p class="say">وآخر حاجة، وهي اللي بتفرق: الكود بتاعنا و<bdi>sklearn</bdi> بيطلعوا نفس الرقم في 50 حالة من 52. والاتنين اللي مختلفين في <bdi>Iris</bdi> من غير scaling: عند <bdi>K=11</bdi> الـ Test عندنا 93.3 في المية و<bdi>sklearn</bdi> 95.6، وعند <bdi>K=25</bdi> الـ Train عندنا 98.1 و<bdi>sklearn</bdi> 97.1. والسبب إن في الحالتين المسافة رقم K واللي بعدها متساويين بالظبط، فمين اللي بيدخل في الجيران هو اللي بيقلب التصويت. إحنا سايبين الرقمين زي ما هما، وده أوضح من إننا نقول إن كل حاجة متطابقة.</p>
+
+  <p class="say">وأنا بسلّم لعلياء، اللي هتقول البيانات دي بتيجي إزاي وبتتقسم إزاي.</p>
+</section>
+
+
+
+<!-- ===================== 03 ===================== -->
+<section class="part" style="--accent:var(--lilac)">
+  <div class="head">
+    <span class="num">02</span>
+    <div class="who">
+      <h2>علياء خالد رمضان جابر</h2>
+      <p class="role">تحميل البيانات وتقسيمها</p>
+    </div>
+    <span class="dur">دقيقتين</span>
+  </div>
+  <p class="files"><span>الملفات</span> data.py</p>
+
+  <p class="cue">[يفتح data.py]</p>
+
+  <p class="say">شكراً يا محمود. أنا علياء، والجزء بتاعي هو <bdi>data.py</bdi>، يعني البيانات من أول لحظة: بتيجي منين، وبتتقسم إزاي. وأنا واقفة على الحاجة اللي كل اللي بعده بيعتمد عليها.</p>
+
+  <p class="say">إحنا شغالين على داتاسيتين جاهزين في <bdi>sklearn</bdi>: <bdi>Iris</bdi>، 150 صف و4 features و3 أنواع، و<bdi>Wine</bdi>، 178 صف و13 feature و3 أنواع. الملف ده مابيعدلش فيهم ولا حاجة، بيقراهم بس.</p>
+
+  <p class="cue">[يشاور على سطر 34، train_test_split]</p>
+
+  <p class="say">والجزء المهم هو التقسيم: <bdi>test_size=0.30</bdi>، يعني 70 في المية تدريب و30 في المية اختبار، و<bdi>random_state=42</bdi>، و<bdi>stratify</bdi>.</p>
+
+  <p class="say">الـ <bdi>random_state</bdi> معناه إن التقسيمة ثابتة: أي حد يشغّل الكود عنده نفس الصفوف في نفس الجزء، فالأرقام اللي في <bdi>reports</bdi> تبقى قابلة للتكرار. والـ <bdi>stratify</bdi> معناه إن نسبة كل نوع تفضل زي ما هي في الجزئين، لأن من غيرها ممكن نوع كامل يقع في جزء واحد والتقييم يبقى ملهوش معنى.</p>
+
+  <p class="say">والنتيجة: <bdi>Iris</bdi> بقى 105 صف تدريب و45 اختبار، و<bdi>Wine</bdi> بقى 124 و54.</p>
+
+  <p class="say">وآخر نقطة، وهي اللي بتفرق في الأرقام: أي حاجة بتتحسب من الداتا، زي الـ mean والـ std بتاعة الـ scaling، بتتحسب على صفوف الـ Train بس، وبعدها بتتطبق على الـ Test. لو حسبناها على الداتا كلها، ده اسمه data leakage، والنتيجة تطلع أحلى من الحقيقة، ومش هنكون بنضحك على حد غير نفسنا.</p>
+
+  <p class="say">أنا بسلّم لشهد، اللي هتشرح الخوارزمية نفسها بالكود.</p>
+</section>
+
+
+
+<!-- ===================== 02 ===================== -->
+<section class="part" style="--accent:var(--gold)">
+  <div class="head">
+    <span class="num">03</span>
+    <div class="who">
+      <h2>شهد محمد بدوي ابوسيف</h2>
+      <p class="role">الخوارزمية</p>
+    </div>
+    <span class="dur">٤ دقايق</span>
+  </div>
+  <p class="files"><span>الملفات</span> scratch.py · baseline.py</p>
+
+  <p class="cue">[يفتح scratch.py]</p>
+
+  <p class="say">شكراً يا علياء. أنا شهد، والجزء بتاعي هو الخوارزمية نفسها، مكتوبة بـ plain Python من غير أي مكتبة، وبعدها الملف اللي بيقارنها بـ <bdi>sklearn</bdi>.</p>
+
+  <p class="say">الكود كله 74 سطر، وأول 46 منهم هو الخوارزمية. مفيش حاجة مخبّية، وأنا هقف على كل جزء.</p>
+
+  <p class="cue">[يشاور على سطر 5، دالة distance]</p>
+
+  <p class="say">أول دالة، <bdi>distance</bdi>، بتحسب المسافة الإقليدية: تطرح كل feature من اللي قصادها، تربّع الفرق، تجمع، وتاخد الجذر التربيعي. والـ <bdi>zip</bdi> اللي جوه هو اللي بيخليها تشتغل مع أي عدد features، أربعة في <bdi>Iris</bdi> وتلاتاشر في <bdi>Wine</bdi>، من غير ما نغيّر حرف في الدالة.</p>
+
+  <p class="cue">[سطر 10، دالة manhattan]</p>
+
+  <p class="say">وتحتها <bdi>manhattan</bdi>، نفس الفكرة بس بالقيمة المطلقة، من غير تربيع ولا جذر. إحنا محتاجين الاتنين عشان نقدر نقارن، ومش هنعرف نقول مين أحسن من غير ما نشغّلهم على نفس الداتا.</p>
+
+  <p class="cue">[سطر 34، دالة knn_predict]</p>
+
+  <p class="say">ودي الخوارزمية كلها، تلات خطوات وبس، وكل خطوة معلّم عليها في الكومنت.</p>
+
+  <p class="say">الخطوة الأولى: بنلف على كل صف في الـ Train، بنحسب مسافته للنقطة الجديدة، وبنحفظ المسافة مع النوع بتاعها.</p>
+
+  <p class="say">الخطوة التانية: بنرتّب القايمة تصاعدي، وناخد أول K. وهنا أهم تفصيلة في المشروع كله: إحنا بنرتّب بالمسافة بس، مش بالمسافة وبعدين بالنوع. ليه؟ لأن لما الترتيب يبقى بالمسافة لوحدها، أي صفين مسافتهم متساوية بيفضلوا بترتيبهم اللي هما فيه في الـ Train. لو كنّا كسرنا التعادل بأي طريقة تانية، زي إننا نرتّب أبجدي أو نقلّبهم، كنا هنطلع أرقام قريبة من <bdi>sklearn</bdi> بس مش نفس الأرقام. والفرق بين قريب ونفس هو الفرق بين مشروع مضمون ومشروع مش مضمون.</p>
+
+  <p class="say">الخطوة التالتة: بنعدّ الأصوات بـ <bdi>Counter</bdi>، ونرجّع النوع اللي أخد أكبر عدد.</p>
+
+  <p class="cue">[سطر 26، دالة most_voted]</p>
+
+  <p class="say">والدالة اللي فوق، <bdi>most_voted</bdi>، هي اللي بتحل التعادل. لو نوعين أخدوا نفس عدد الأصوات، بيكسب أصغر class، لأننا بنلف على الأصناف مرتّبة وبناخد أول واحد عنده أكبر عدد. ده مش اختيار عشوائي، ده نفس اللي <bdi>sklearn</bdi> بيعمله.</p>
+
+  <p class="cue">[سطر 49، class KNN]</p>
+
+  <p class="say">وبعد كده <bdi>class KNN</bdi>، وده نفس التلات خطوات بس متجمّعين في كلاس، عشان الواجهة تستخدم موديل واحد جاهز بدل ما تعيد الحساب كل مرة. الـ <bdi>fit</bdi> بيتأكد إن K بين 1 وعدد صفوف التدريب، والـ <bdi>predict</bdi> بيلف على النقاط، والـ <bdi>explain</bdi> بيرجّع التوقع، والأصوات لكل نوع، وأرقام الصفوف، والمسافات. الدالة الأخيرة دي هي اللي الواجهة بتستخدمها عشان ترسم أقرب الجيران وتكتب المسافة جنب كل واحد.</p>
+
+  <p class="cue">[يفتح baseline.py]</p>
+
+  <p class="say">ودلوقتي المقارنة. <bdi>baseline.py</bdi> ملفه 7 سطور بس: <bdi>KNeighborsClassifier</bdi> بـ <bdi>n_neighbors=k</bdi>، ونفس الـ metric، و<bdi>weights='uniform'</bdi> يعني كل جار صوته زي التاني، و<bdi>algorithm='brute'</bdi> يعني بيحسب المسافة لكل الصفوف زي ما إحنا عملنا بالظبط، و<bdi>n_jobs=1</bdi>. الهدف إننا نقارن نفس الحاجة بنفس الحاجة، من غير أي حاجة تانية تدخل في الحساب.</p>
+
+  <p class="say">والنتيجة اللي بتهم: في <bdi>Iris</bdi> عند <bdi>K=5</bdi>، الكود بتاعنا و<bdi>sklearn</bdi> بيطلعوا نفس الرقمين بالظبط، <bdi>0.9714</bdi> و<bdi>0.9778</bdi>، زي ما شفتوا في جدول محمود. وفي <bdi>Wine</bdi> كمان، <bdi>0.8065</bdi> و<bdi>0.7222</bdi> في الاتنين. والكلام ده مش تقدير مني، الرقمين موجودين في <bdi>reports</bdi>، ومحمود ورّاكم إزاي بيتولدوا.</p>
+
+  <p class="say">أنا بسلّم ليوسف، اللي هيفتحلكم التطبيق نفسه: الواجهة واللعبة.</p>
+</section>
+
+
+
+<!-- ===================== 04 ===================== -->
+<section class="part" style="--accent:var(--mint)">
+  <div class="head">
+    <span class="num">04</span>
+    <div class="who">
+      <h2>يوسف حمدي ميخائيل فريد</h2>
+      <p class="role">اللعبة والواجهة</p>
+    </div>
+    <span class="dur">٤ دقايق</span>
+  </div>
+  <p class="files"><span>الملفات</span> gui.py · مجلد assets</p>
+
+  <p class="cue">[يفتح التطبيق على شاشة البداية]</p>
+
+  <p class="say">شكراً يا شهد. أنا يوسف، والجزء بتاعي هو الواجهة كلها: الشاشات، واللغتين، والثيمين، وبعدها اللعبة والتصويت.</p>
+
+  <p class="say">الواجهة متكتوبة بـ <bdi>pygame</bdi>، يعني بنرسم كل حاجة بإيدينا، مفيش أزرار جاهزة. المقاس الأساسي <bdi>1548×900</bdi>، منهم 1440 للمحتوى و108 للشريط الجانبي، وكل حاجة بتتحسب من دالة <bdi>layout</bdi> واحدة، فالشباك بيتكبّر وبيتصغّر من غير ما حاجة تتلخبط، و<bdi>F11</bdi> بتخلي الشاشة كاملة.</p>
+
+  <p class="say">الشاشات ستة: البداية، البيانات، اللعبة، إدخال القياسات، النتيجة، والمختبر. والشريط الجانبي فيه التنقل بينهم، وتحت فيه اسم الداتا وقيمة K الحالية.</p>
+
+  <p class="cue">[يدوس على زرار English]</p>
+
+  <p class="say">والواجهة بلغتين. الزرار ده بيقلب كل حاجة إنجليزي، بنفس الشاشات ونفس الأرقام، والشريط الجانبي بينتقل من اليمين للشمال، وترتيب الأزرار بيتقلب معاها.</p>
+
+  <p class="cue">[يفتح assets/ar]</p>
+
+  <p class="say">والحاجة اللي خدت وقت: العربي. <bdi>pygame</bdi> مابيشكّلش الحروف، فلو كتبت الكلام عادي بيطلع مقطّع ومقلوب. فإحنا بنجهّز النصوص قبل التشغيل: <bdi>tools/build_text.py</bdi> بيرسم كل جملة بخط <bdi>Noto Sans Arabic</bdi> ويحفظها في صورة واحدة اسمها <bdi>atlas.png</bdi>، ومعاها <bdi>atlas.json</bdi> فيه مكان كل جملة في كل درجة حجم خط. التطبيق بياخد الجزء اللي محتاجه ويرسمه، فالكلام يطلع مشكّل صح على أي جهاز.</p>
+
+  <p class="cue">[يدوس على زرار الثيم]</p>
+
+  <p class="say">وكل الألوان في جدول واحد لكل ثيم فيه 18 لون، ودالة <bdi>set_theme</bdi> بتبدّل الجدول كله، فالثيم بيتغيّر من غير ما نلمس شاشة.</p>
+
+  <p class="cue">[يدوس ابدأ الجولة، Iris وK=5]</p>
+
+  <p class="say">ودلوقتي اللعبة. إنت اللي عندك العينة، يعني قياسات وردتك في دماغك، والبرنامج مابيشوفهاش. هو بيسألك سؤال واحد في كل خطوة، وإنت بتجاوب نعم أو لا، أو <bdi>Y</bdi> و<bdi>N</bdi> من الكيبورد: هل طول السبلة أكبر من <bdi>5.75</bdi>؟ ودي أول حاجة بيسألها في <bdi>Iris</bdi>. وبعد كده الأسئلة بتتغير حسب إجاباتك، ممكن يوصل لطول البتلة أكبر من <bdi>1.55</bdi>. وكل إجابة بتشيل نص الاحتمالات.</p>
+
+  <p class="cue">[يشاور على العينات المتبقية]</p>
+
+  <p class="say">بص: البرنامج بيشيل اللي مش ممكن تكون هي، فالنقط بتقل قدامك، واللي بيتشال بيطير من مكانه.</p>
+
+  <p class="say">واللعبة على مرحلتين. الأولى: البرنامج بيبص على العينات الباقية، وبيجرّب كل feature، ويدوّر على الرقم اللي بيقسّمهم نصين أقرب ما يمكن. السؤال اللي بيقسّم نصين هو أحسن سؤال، لأن كل إجابة بتشيل نص العينات. ولما التقسيمات المفيدة تخلص، بندخل التانية: بنضيّق نطاق القياس نفسه، فتشوف المدى اللي فوق بيتقفل مع كل إجابة.</p>
+
+  <p class="say">والجولة بتخلص في تلات حالات: 10 أسئلة، أو فضلت عينة واحدة، أو كل اللي فاضل بقى نوع واحد. والعداد بيقولك إنت في سؤال كام من كام، والرقم التاني محسوب من عدد العينات الباقية.</p>
+
+  <p class="cue">[يشاور على البانل الشمال]</p>
+
+  <p class="say">وعلى الشمال في كل لحظة بتشوف التوقع الحالي: النقطة اللي وصلناها هي نص المدى، والبرنامج بيجيب أقرب K جيران ليها، ويعرض حصة كل نوع من الأصوات، ومعاها المسافة لأقرب خمسة، فإنت شايف القرار بيتغيّر وإنت بتجاوب.</p>
+
+  <p class="cue">[يكمّل الجولة لآخرها وتطلع شاشة النتيجة]</p>
+
+  <p class="say">وفي الآخر شاشة النتيجة: المعيّن الأبيض ده العينة، والخطوط دي أقرب الجيران، والدايرة على أقرب واحد فيهم.</p>
+
+  <p class="cue">[يفتح إدخال القياسات، يكتب 6.3 و2.8 و5.1 و1.5، ويدوس صنّف]</p>
+
+  <p class="say">ولو حبيت تجرّب بنفسك، وضع إدخال القياسات بيخليك تكتب الأربعة بإيدك: 6.3 و2.8 و5.1 و1.5، وتدوس صنّف، فتطلع <bdi>virginica</bdi> بحصة 3 من 5. وخد بالك: الرقم اللي فوق مش probability، ده حصة الأصوات، 3 من 5 يعني 60 في المية، ومش معناها إن التصنيف صح بنسبة 60 في المية. والحاجة دي مكتوبة على الشاشة نفسها.</p>
+
+  <p class="say">وفيه كمان وضع "اسأل بنفسك": بتلف على الـ features بالأسهم، وتحرك الـ threshold بنفسك، وتدوس توقّع دلوقتي وقت ما تحب.</p>
+
+  <p class="say">وخلاص، أسلم ليوسف هاني اللي هيفتح المختبر.</p>
+</section>
+
+<!-- ===================== 05 ===================== -->
+<section class="part" style="--accent:var(--gold)">
+  <div class="head">
+    <span class="num">05</span>
+    <div class="who">
+      <h2>يوسف هاني ربيع علي</h2>
+      <p class="role">المختبر</p>
+    </div>
+    <span class="dur">٣ دقايق</span>
+  </div>
+  <p class="files"><span>الملفات</span> مجلد reports · شاشة المختبر</p>
+
+  <p class="cue">[يفتح المختبر على Iris وK=5]</p>
+
+  <p class="say">شكراً يا يوسف. أنا يوسف هاني، والجزء بتاعي هو المختبر: الـ accuracy مع K، والـ confusion matrix، وجدول المقارنة. وكل رقم هقوله موجود في <bdi>reports</bdi> ومتولد من الكود.</p>
+
+  <p class="say">ده المختبر. فوق على اليمين المنحنى: المحور الأفقي هو K، والرأسي الـ accuracy. الخط البنفسجي هو الـ Train، والأخضر هو الـ Test، وكل نقطة هي قيمة K جربناها. النقطة اللي عليها دايرة هي الـ K المختار، وبنغيّره من الأزرار اللي تحت.</p>
+
+  <p class="say">وأول حاجة بتلاحظها: عند <bdi>K=1</bdi> الـ Train accuracy 100 في المية، لأن أقرب جار لأي صف تدريب هو الصف نفسه. ده مش نجاح، ده حفظ. والـ Test عند <bdi>K=1</bdi> في <bdi>Iris</bdi> 93.3 في المية، أقل من اللي بعده. ولما نروح للناحية التانية، عند <bdi>K=105</bdi>، يعني كل صفوف التدريب، الـ accuracy بتبقى 33.3 في المية في الاتنين، لأن الموديل بيقول نوع واحد لكل حاجة، والداتا تلات أنواع، فهو بيجيب التلت.</p>
+
+  <p class="say">وفي النص عند <bdi>K=5</bdi>، الـ Test accuracy في <bdi>Iris</bdi> 97.8 في المية، يعني 44 من 45. والـ Train 97.1، يعني 102 من 105.</p>
+
+  <p class="cue">[يشاور على الـ confusion matrix]</p>
+
+  <p class="say">وعلى الشمال الـ confusion matrix عند نفس الـ K. الصفوف النوع الحقيقي، والأعمدة النوع المتوقع، والمربعات اللي على القطر هي الإجابات الصح. في <bdi>Iris</bdi>: <bdi>setosa</bdi> 15 من 15، و<bdi>versicolor</bdi> 15 من 15، و<bdi>virginica</bdi> 14 من 15، فيه واحدة بس اتوقعت <bdi>versicolor</bdi>. يعني الغلطة الوحيدة كانت بين النوعين اللي شفتوا في الرسمة إن فيهم تداخل.</p>
+
+  <p class="cue">[يغيّر الداتا لـ Wine]</p>
+
+  <p class="say">وعلى <bdi>Wine</bdi> الحكاية أوضح. من غير scaling، الـ Test عند <bdi>K=5</bdi> هو 72.2 في المية. مع scaling بيطلع 94.4، ومع Manhattan وscaling بيطلع 98.1، يعني 53 من 54، غلطة واحدة بس، <bdi>Class 1</bdi> اتوقعت <bdi>Class 2</bdi>.</p>
+
+  <p class="say">والسبب إن الـ features في <bdi>Wine</bdi> بمقاييس مختلفة تماماً: الـ proline بتوصل 1680، والـ hue مابتوصلش 2. فمن غير scaling الـ proline بيبلع المسافة كلها والباقي مش بيأثر. ودي أهم نتيجة عملية في المشروع: الـ scaling مش رفاهية.</p>
+
+  <p class="cue">[يشاور على جدول المقارنة تحت]</p>
+
+  <p class="say">وتحت فيه جدول المقارنة: تلات طرق، Euclidean وManhattan و<bdi>sklearn</bdi>، وكل واحدة raw وscaled، عند نفس الـ K. والخلية اللي بلون مختلف هي اللي إحنا واقفين عليها.</p>
+
+  <p class="cue">[يدوس explore]</p>
+
+  <p class="say">والزرار ده بيوريك عينات الـ Train بس، من غير أي توقع، لو حابب تشوف الداتا قبل ما تحكم.</p>
+
+  <p class="say">وكل الأرقام دي موجودة في مجلد <bdi>reports</bdi>: 16 ملف، 8 لكل داتاسيت، ومحمود ورّاكم إزاي بيتولدوا. وأنا بسلّم ليوأنس، اللي هيعمل المراجعة ويقفل.</p>
+</section>
+
+<!-- ===================== 06 ===================== -->
+<section class="part" style="--accent:var(--lilac)">
+  <div class="head">
+    <span class="num">06</span>
+    <div class="who">
+      <h2>يوأنس جرجس ولسن جرجس</h2>
+      <p class="role">المراجعة والاختبار</p>
+    </div>
+    <span class="dur">٣ دقايق</span>
+  </div>
+  <p class="files"><span>الملفات</span> tools/verify.py · tools/audit.py · requirements.txt · README</p>
+
+  <p class="cue">[يفتح tools/verify.py]</p>
+
+  <p class="say">شكراً يا يوسف. أنا يوأنس، والجزء بتاعي هو المراجعة والاختبار. الملف ده هو اللي بيقولنا إحنا صح ولا لأ، من غير ما نفتح الشاشة ونبص بإيدينا.</p>
+
+  <p class="say">بيمشي على مراحل. أول مرحلة: بيانات صغيرة أنا كاتبها بإيدي، ستة صفوف، ومسافاتها معروفة: 1 و2 و3 و5 و10. وإجاباتها معروفة كمان: <bdi>K=1</bdi> المفروض يطلع النوع الأول، و<bdi>K=3</bdi> و<bdi>K=5</bdi> المفروض يطلعوا النوع التاني. وفيه تست مخصوص للتعادل: نقطتين على نفس المسافة بالظبط، واحدة نوعها 2 وواحدة نوعها 0، والنتيجة المفروضة 0، يعني أصغر class بيكسب، وده اللي شهد شرحته.</p>
+
+  <p class="say">تاني مرحلة: أحجام الداتا، 150 صف في <bdi>Iris</bdi> منهم 105 تدريب، و178 في <bdi>Wine</bdi> منهم 124، والـ scaling لازم يطلع mean صفر.</p>
+
+  <p class="say">تالت مرحلة، وهي اللي أنا فخور بيها: بنلعب اللعبة 105 مرة في <bdi>Iris</bdi> و124 مرة في <bdi>Wine</bdi>. كل صف تدريب بنمثّل إنه هو العينة، ونجاوب على كل سؤال بصدق، ونتأكد إن العينات الباقية بتنقص ومابتزيدش أبداً، وماتوصلش لصفر، وإن المدى اللي على الشاشة بيحتوي على العينة الحقيقية في كل خطوة، وإن الجولة بتخلص في 10 أسئلة أو أقل. لو أي سؤال اتحسب غلط، اللعبة هتودّي العينة في حتة تانية وهنمسكها هنا.</p>
+
+  <p class="say">ورابع مرحلة: الـ confusion matrix مجموعها لازم يساوي عدد صفوف الـ Test، وقطرها لازم يساوي الـ accuracy اللي في الـ CSV. يعني الأرقام اللي في التقرير مش متولدة من الكود وبس، هي كمان متطابقة مع نفسها.</p>
+
+  <p class="say">وآخر مرحلتين: اللغة والتنسيق. التست بيتأكد إن النسخة الإنجليزية مفيهاش حرف عربي واحد، وإن الـ atlas الإنجليزي فيه كل الجمل. وبعدها <bdi>audit.py</bdi> بيلف على كل شاشة وكل حالة في اللغتين والثيمين، ويبلّغ عن أي نص ناقص، أو نص أطول من مكانه، أو نصين فوق بعض. آخر تشغيل: اترسم 160 نص، صفر ناقص، صفر طويل، وصفر فوق بعض، و241 نص اتقاس إنه في مكانه.</p>
+
+  <p class="cue">[يفتح requirements.txt]</p>
+
+  <p class="say">و<bdi>requirements.txt</bdi> فيه تلات مكتبات بس، بنسخ مثبتة: <bdi>numpy 2.2.6</bdi>، و<bdi>scikit-learn 1.6.1</bdi>، و<bdi>pygame 2.6.1</bdi>. ومكتوب في الـ README إن التشغيل بـ Python 3.12، لأن numpy 2.2.6 مالهاش نسخة جاهزة لويندوز على 3.14، وساعتها <bdi>pip</bdi> هيحاول يبنيها من المصدر ويحتاج compiler، وده أول حاجة بتوقف أي حد بيشغّل المشروع أول مرة.</p>
+
+  <p class="cue">[يفتح README]</p>
+
+  <p class="say">والـ README هو الخلاصة: الشاشات بصورها، والخوارزمية في تلات خطوات، وجدول النتائج عند <bdi>K=5</bdi>، وجدول الملفات، وخطوات التشغيل، وتقسيم الشغل. وكل رقم فيه متولد من <bdi>reports</bdi>، مفيش رقم مكتوب بإيد.</p>
+
+  <p class="cue">[يرجع للتطبيق]</p>
+
+  <p class="say">وأنا كمان جربت التطبيق بإيدي: اللغتين، والثيمين، وكل شاشة، على الداتاسيتين، وبأكتر من K. مفيش حاجة كسرت.</p>
+
+  <p class="say">الخلاصة: المشروع ده بيثبت إن KNN مش صندوق أسود. إحنا كتبناه في 46 سطر، وطلع نفس أرقام <bdi>sklearn</bdi> بالظبط، والفرق كله كان في تفاصيل صغيرة: الترتيب بالمسافة بس، والتعادل لأصغر class، والـ scaling على الـ Train بس. واللي اتعلمناه إن الموديل مش سحر، هو مسافة وترتيب وتصويت، وأي حد يقدر يقراه.</p>
+
+  <p class="say">شكراً على وقتكم، وأي سؤال إحنا جاهزين.</p>
+</section>
+
+</div>
+</body>
+</html>
