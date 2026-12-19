@@ -9,6 +9,10 @@ from sklearn.preprocessing import StandardScaler
 from data import load
 from experiments import CONFIGS, evaluate
 from scratch import KNN
+try:
+    import flower
+except Exception:
+    flower = None
 
 W, H = 1548, 900
 CONTENT, SIDE = 1440, 108
@@ -313,7 +317,7 @@ class App:
         self.go('game')
 
     def candidate_pos(self, row):
-        return 650 + (row % 30)*21, 620 + (row // 30)*21
+        return 650 + (row % 30)*21 + (flower.GAP if flower else 0), 620 + (row // 30)*21
 
     def manual_question(self):
         f = self.manual_feature
@@ -333,6 +337,11 @@ class App:
         manual = self.round_mode == 'ask'
         if self.screen != 'game' or (not manual and self.game.done):
             return
+        if flower:
+            try:
+                flower.answer(self, yes)
+            except Exception:
+                pass
         for row in self.game.answer(yes, self.manual_question() if manual else None):
             x,y = self.candidate_pos(row)
             angle = row * 2.399963
@@ -633,6 +642,11 @@ class App:
             x,y=self.candidate_pos(row); self.dot(x,y+34,4,GRID)
         for row in g.remaining:
             x,y=self.candidate_pos(int(row)); self.dot(x,y+34,5,COLORS[self.ds.y_train[row]])
+        if flower:
+            try:
+                flower.paint(self, COLORS, MINT)
+            except Exception:
+                pass
         for x,y,vx,vy,color,age in self.particles:
             pos=(x+vx*age,y+34+vy*age)
             if 604<pos[0]<1344 and 605<pos[1]<797:
@@ -754,6 +768,11 @@ class App:
 
     def reveal(self):
         self.page_title('reveal_title','reveal_desc')
+        if flower:
+            try:
+                flower.paint_reveal(self, COLORS)
+            except Exception:
+                pass
         self.panel(56,220,798,590);self.panel(878,220,506,590)
         self.a(824,255,'map',24,bold=True);self.a(824,287,'projection',17,MUT)
         self.plot_samples((139,336,673,338), self.answer_input)
@@ -785,6 +804,11 @@ class App:
 
     def lab(self):
         self.page_title('lab_title','lab_desc')
+        if flower:
+            try:
+                flower.paint_lab(self, COLORS)
+            except Exception:
+                pass
         self.panel(56,213,507,402);self.panel(583,213,801,402);self.panel(56,634,1328,180)
         method=CONFIGS[self.lab_method]
         curve,matrix=self.lab_data[method,self.lab_scaled]
