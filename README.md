@@ -140,19 +140,107 @@
 
 ## 📂 الملفات
 
-| الملف | بيعمل إيه |
-|---|---|
-| `main.py` | نقطة التشغيل، وبيطبع التقارير في الـ console |
-| `gui.py` | واجهة الـ GUI: كل الشاشات والرسم والتفاعل، واللغتين والثيمين |
-| `data.py` | تحميل Iris وWine من `scikit-learn` وتقسيم الـ Train/Test |
-| `scratch.py` | الـ KNN بـ plain Python: مسافة، ترتيب، تصويت |
-| `baseline.py` | نفس التجربة بـ `scikit-learn` للمقارنة |
-| `experiments.py` | حساب الـ accuracy والـ confusion وكتابة `reports/` |
-| `requirements.txt` | النسخ المثبتة: `numpy` و`scikit-learn` و`pygame` |
-| `assets/` | الخطوط (Noto) وatlases النصوص للعربي والإنجليزي |
-| `reports/` | كل جداول النتائج كـ CSV |
-| `screenshots/` | صور الشاشات اللي فوق |
-| `tools/` | سكربتات البناء والفحص: `tools/build_text.py`، `tools/scan_text.py`، `tools/verify.py`، `tools/audit.py` |
+<div dir="ltr">
+
+```text
+ai-project-12-knn-flower-classifier/
+├── main.py                                          # Entry point, console reports, and the app launcher
+├── gui.py                                           # Every screen: layout, drawing, input, the two languages and two themes
+├── flower.py                                        # The flower in the game band, the lab and the result page
+├── data.py                                          # Loads Iris and Wine and makes the train/test split
+├── scratch.py                                       # KNN from scratch: distance, sort, first K, then vote
+├── baseline.py                                      # The same experiment with scikit-learn, for comparison
+├── experiments.py                                   # Accuracy, confusion matrices, and the CSV reports
+├── requirements.txt                                 # Pinned dependencies: numpy, scikit-learn, pygame
+├── README.md                                        # Project documentation and the screenshots
+├── KNN.ipynb                                        # Notebook: data walkthrough, the algorithm, and the results
+│
+├── assets/                                          # Fonts, text atlases, and the flower sprites
+│   ├── FONT-LICENSE.txt                             # Noto font licence
+│   ├── NotoSans-Regular.ttf                         # Latin interface font, regular
+│   ├── NotoSans-Bold.ttf                            # Latin interface font, bold
+│   ├── NotoSansArabic-Regular.ttf                   # Arabic interface font, regular
+│   ├── NotoSansArabic-Bold.ttf                      # Arabic interface font, bold
+│   ├── ar/                                          # Arabic text atlas
+│   │   ├── atlas.json                               # Glyph positions for the Arabic atlas
+│   │   └── atlas.png                                # The Arabic glyph sheet
+│   ├── en/                                          # English text atlas
+│   │   ├── atlas.json                               # Glyph positions for the English atlas
+│   │   └── atlas.png                                # The English glyph sheet
+│   └── flower/                                      # The flower sprites: five stages and a bare stem, per species
+│       ├── setosa_0.png                             # setosa, stage 0: whole plant with a small open flower
+│       ├── setosa_1.png                             # setosa, stage 1: the bloom opens a little
+│       ├── setosa_2.png                             # setosa, stage 2: half open
+│       ├── setosa_3.png                             # setosa, stage 3: nearly full
+│       ├── setosa_4.png                             # setosa, stage 4: full bloom
+│       ├── setosa_none.png                          # setosa, bare stem: the answers left the data
+│       ├── versicolor_0.png                         # versicolor, stage 0: whole plant with a small open flower
+│       ├── versicolor_1.png                         # versicolor, stage 1: the bloom opens a little
+│       ├── versicolor_2.png                         # versicolor, stage 2: half open
+│       ├── versicolor_3.png                         # versicolor, stage 3: nearly full
+│       ├── versicolor_4.png                         # versicolor, stage 4: full bloom
+│       ├── versicolor_none.png                      # versicolor, bare stem: the answers left the data
+│       ├── virginica_0.png                          # virginica, stage 0: whole plant with a small open flower
+│       ├── virginica_1.png                          # virginica, stage 1: the bloom opens a little
+│       ├── virginica_2.png                          # virginica, stage 2: half open
+│       ├── virginica_3.png                          # virginica, stage 3: nearly full
+│       ├── virginica_4.png                          # virginica, stage 4: full bloom
+│       └── virginica_none.png                       # virginica, bare stem: the answers left the data
+│
+├── reports/                                         # The CSV results the lab reads
+│   ├── iris/                                        # Iris results
+│   │   ├── accuracy_vs_k.csv                        # Accuracy against K, for the lab chart
+│   │   ├── comparison.csv                           # Scratch against sklearn, every method
+│   │   ├── confusion-scratch-euclidean-False.csv    # scratch, euclidean, no scaling
+│   │   ├── confusion-scratch-euclidean-True.csv     # scratch, euclidean, scaled
+│   │   ├── confusion-scratch-manhattan-False.csv    # scratch, manhattan, no scaling
+│   │   ├── confusion-scratch-manhattan-True.csv     # scratch, manhattan, scaled
+│   │   ├── confusion-sklearn-euclidean-False.csv    # sklearn, euclidean, no scaling
+│   │   ├── confusion-sklearn-euclidean-True.csv     # sklearn, euclidean, scaled
+│   │   ├── confusion-sklearn-manhattan-False.csv    # sklearn, manhattan, no scaling
+│   │   └── confusion-sklearn-manhattan-True.csv     # sklearn, manhattan, scaled
+│   └── wine/                                        # Wine results
+│       ├── accuracy_vs_k.csv                        # Accuracy against K, for the lab chart
+│       ├── comparison.csv                           # Scratch against sklearn, every method
+│       ├── confusion-scratch-euclidean-False.csv    # scratch, euclidean, no scaling
+│       ├── confusion-scratch-euclidean-True.csv     # scratch, euclidean, scaled
+│       ├── confusion-scratch-manhattan-False.csv    # scratch, manhattan, no scaling
+│       ├── confusion-scratch-manhattan-True.csv     # scratch, manhattan, scaled
+│       ├── confusion-sklearn-euclidean-False.csv    # sklearn, euclidean, no scaling
+│       ├── confusion-sklearn-euclidean-True.csv     # sklearn, euclidean, scaled
+│       ├── confusion-sklearn-manhattan-False.csv    # sklearn, manhattan, no scaling
+│       └── confusion-sklearn-manhattan-True.csv     # sklearn, manhattan, scaled
+│
+├── screenshots/                                     # The images used in this README
+│   ├── 01-menu.png                                  # Start screen: dataset, K, metric and scaling
+│   ├── 02-data-iris.png                             # Data screen, Iris
+│   ├── 03-data-wine.png                             # Data screen, Wine
+│   ├── 04-ask-yourself.png                          # Ask yourself: the player picks the question
+│   ├── 05-direct-entry.png                          # Direct entry: typing the measurements
+│   ├── 06-game.png                                  # The game: the question, the dots and the flower
+│   ├── 07-refinement.png                            # The second phase: narrowing the measurement ranges
+│   ├── 08-wine-lab.png                              # The lab, Wine
+│   ├── 09-reveal.png                                # The result page, with the flower
+│   └── 10-iris-lab.png                              # The lab, Iris
+│
+├── presentation/                                    # The presentation script
+│   ├── KNN-presentation-script.html                 # The script, web version
+│   └── KNN-presentation-script.pdf                  # The script, PDF
+│
+├── tools/                                           # Build and check scripts
+│   ├── build_text.py                                # Packs the text atlases into assets/ar and assets/en
+│   ├── english_text.py                              # The English interface strings, key for key with the Arabic
+│   ├── scan_text.py                                 # Records every Arabic string size gui.py asks for
+│   ├── verify.py                                    # Checks every string fits and every prediction path normalises
+│   └── audit.py                                     # Sweeps every screen for blanks, overflow and overlaps
+│
+└── video/                                           # The walkthrough video
+    ├── walkthrough.mp4                              # The full walkthrough, screen by screen
+    ├── walkthrough-poster.png                       # Poster frame for the video
+    └── walkthrough-script.md                        # The walkthrough script
+```
+
+</div>
 
 ---
 
